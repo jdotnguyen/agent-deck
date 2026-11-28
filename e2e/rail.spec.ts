@@ -1,0 +1,244 @@
+// Task 7.2: the rail in the page, against specs/tab-groups.
+
+import { expect, type Page } from '@playwright/test';
+import { calls, groupBox, open, saved, tabRow, test, threeTabs, FPS } from './deck.ts';
+
+const current = (page: Page) => page.locator('[data-tab]:has([aria-current="page"])');
+
+/** The tab whose terminal has the keyboard. */
+const typingIn = (page: Page) =>
+  page.evaluate(() => document.activeElement?.closest<HTMLElement>('.terminal-view')?.dataset.tab);
+
+const tabsOf = (page: Page, group: string) =>
+  groupBox(page, group)
+    .locator('[data-tab].slot')
+    .evaluateAll((rows) => rows.map((row) => row.getAttribute('data-tab')));
+
+async function menu(page: Page, group: string, item: string) {
+  await groupBox(page, group).getByRole('button', { name: `Menu for ${group}` }).click();
+  await page.getByRole('menuitem', { name: item }).click();
+}
+
+test.beforeEach(async ({ page }) => {
+  await open(page, { app: threeTabs() });
+});
+
+test('each tab shows its agent, title, repo and status', async ({ page }) => {
+  await page.evaluate(() => window.backend.status({ tab: 'two', status: { kind: 'running' } }));
+  const one = tabRow(page, 'one');
+  await expect(one.getByRole('img', { name: 'Claude Code' })).toBeVisible();
+  await expect(one).toContainText('Claude Code');
+  await expect(one).toContainText('js-fps');
+  await expect(one.getByRole('img', { name: 'starting' })).toBeVisible();
+  const two = tabRow(page, 'two');
+  await expect(two.getByRole('img', { name: 'Codex' })).toBeVisible();
+  await expect(two).toContainText('js-fps');
+  await expect(two.getByRole('img', { name: 'running' })).toBeVisible();
+  const colour = (id: string) =>
+    tabRow(page, id)
+      .locator('.icon')
+      .evaluate((icon) => getComputedStyle(icon).backgroundColor);
+  expect(await colour('one')).not.toBe(await colour('two'));
+});
+
+test('a tab that needs the user is marked until the mark is cleared', async ({ page }) => {
+  const row = tabRow(page, 'two').locator('.tab');
+  await page.evaluate(() =>
+    window.backend.status({ tab: 'two', status: { kind: 'finished' }, marked: true }),
+  );
+  await expect(row).toHaveClass(/marked/);
+  await row.locator('.main').click();
+  expect((await calls(page, 'tab_opened')).at(-1)).toEqual({ tab: 'two' });
+  // The backend then reports it seen.
+  await page.evaluate(() => window.backend.status({ tab: 'two', status: { kind: 'finished' } }));
+  await expect(row).not.toHaveClass(/marked/);
+});
+
+test('create an empty group and name it', async ({ page }) => {
+  await page.getByRole('button', { name: 'New group' }).click();
+  const name = page.getByRole('textbox', { name: 'Group name' });
+  await expect(name).toBeFocused();
+  await name.fill('Thalassa review');
+  await name.press('Enter');
+  await expect(groupBox(page, 'Thalassa review')).toBeVisible();
+  expect((await saved(page)).groups.at(-1)).toMatchObject({
+    name: 'Thalassa review',
+    repo: null,
+  });
+  expect(await typingIn(page)).toBe('one');
+
+  // Empty, so deleting it asks nothing.
+  await menu(page, 'Thalassa review', 'Delete group');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(groupBox(page, 'Thalassa review')).toHaveCount(0);
+});
+
+test('rename and recolour a group', async ({ page }) => {
+  await menu(page, 'js-fps', 'Rename');
+  const name = page.getByRole('textbox', { name: 'Group name' });
+  await name.fill('Thalassa');
+  await name.press('Enter');
+
+  await groupBox(page, 'Thalassa').locator('.header').click({ button: 'right' });
+  await page.getByRole('menuitemradio', { name: 'teal' }).click();
+  const toggle = groupBox(page, 'Thalassa').locator('.toggle');
+  await expect(toggle).toContainText('Thalassa');
+  await expect(toggle).toHaveCSS('color', 'rgb(63, 208, 201)');
+  expect((await saved(page)).groups[0]).toMatchObject({
+    name: 'Thalassa',
+    color: 'teal',
+    repo: FPS,
+  });
+});
+
+test('rename a tab, or leave it as it was', async ({ page }) => {
+  await tabRow(page, 'two').locator('.main').dblclick();
+  const name = page.getByRole('textbox', { name: 'Tab name' });
+  await name.fill('VO casting');
+  await name.press('Enter');
+  await expect(tabRow(page, 'two')).toContainText('VO casting');
+  expect((await saved(page)).tabs.find((tab) => tab.id === 'two')?.title).toBe('VO casting');
+
+  await tabRow(page, 'two').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Rename' }).click();
+  await name.fill('something else');
+  await name.press('Escape');
+  await expect(tabRow(page, 'two')).toContainText('VO casting');
+});
+
+test('drag a tab into another group, where it is dropped', async ({ page }) => {
+  // Onto the upper half of `three`: before it.
+  await tabRow(page, 'two').dragTo(tabRow(page, 'three'), { targetPosition: { x: 60, y: 4 } });
+  await expect.poll(() => tabsOf(page, 'agent-deck')).toEqual(['two', 'three']);
+  expect(await tabsOf(page, 'js-fps')).toEqual(['one']);
+  const state = await saved(page);
+  expect(state.tabs.find((tab) => tab.id === 'two')?.group).toBe('deck');
+  // Its program keeps running.
+  expect(await calls(page, 'terminal_stop')).toEqual([]);
+  expect(await calls(page, 'session_start')).toHaveLength(3);
+});
+
+test('drag a tab onto a group header, and within a group', async ({ page }) => {
+  await tabRow(page, 'one').dragTo(groupBox(page, 'agent-deck').locator('.toggle'));
+  await expect.poll(() => tabsOf(page, 'agent-deck')).toEqual(['three', 'one']);
+
+  const box = (await tabRow(page, 'three').boundingBox())!;
+  await tabRow(page, 'one').dragTo(tabRow(page, 'three'), {
+    targetPosition: { x: 60, y: 4 },
+  });
+  await expect.poll(() => tabsOf(page, 'agent-deck')).toEqual(['one', 'three']);
+  await tabRow(page, 'one').dragTo(tabRow(page, 'three'), {
+    targetPosition: { x: 60, y: box.height - 4 },
+  });
+  await expect.poll(() => tabsOf(page, 'agent-deck')).toEqual(['three', 'one']);
+});
+
+test('drag a tab into a collapsed group', async ({ page }) => {
+  await groupBox(page, 'agent-deck').locator('.toggle').click();
+  await tabRow(page, 'two').dragTo(groupBox(page, 'agent-deck').locator('.toggle'));
+  await expect(groupBox(page, 'agent-deck').locator('.count')).toHaveText('2');
+});
+
+test('drag a group above another', async ({ page }) => {
+  await groupBox(page, 'agent-deck')
+    .locator('.header')
+    .dragTo(groupBox(page, 'js-fps').locator('.header'), { targetPosition: { x: 60, y: 4 } });
+  await expect
+    .poll(async () => (await saved(page))?.groups.map((group) => group.id))
+    .toEqual(['deck', 'fps']);
+});
+
+test('a collapsed group shows its count and the waiting mark', async ({ page }) => {
+  const group = groupBox(page, 'js-fps');
+  await group.locator('.toggle').click();
+  await expect(group.locator('[data-tab].slot')).toHaveCount(0);
+  await expect(group.locator('.count')).toHaveText('2');
+  await page.evaluate(() => window.backend.status({ tab: 'one', status: { kind: 'running' } }));
+  await expect(group.locator('.header').getByRole('img', { name: 'running' })).toBeVisible();
+  await page.evaluate(() => window.backend.status({ tab: 'two', status: { kind: 'waiting' } }));
+  await expect(
+    group.locator('.header').getByRole('img', { name: 'waiting for you' }),
+  ).toBeVisible();
+  expect((await saved(page)).groups[0].collapsed).toBe(true);
+
+  await group.locator('.toggle').click();
+  await expect(group.locator('[data-tab].slot')).toHaveCount(2);
+});
+
+test('deleting a group with tabs asks, then closes them', async ({ page }) => {
+  await menu(page, 'js-fps', 'Delete group');
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('2 tabs are closed');
+  await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(groupBox(page, 'js-fps')).toBeVisible();
+  expect(await calls(page, 'terminal_stop')).toEqual([]);
+
+  await menu(page, 'js-fps', 'Delete group');
+  await dialog.getByRole('button', { name: 'Delete group' }).click();
+  await expect(groupBox(page, 'js-fps')).toHaveCount(0);
+  expect(await calls(page, 'terminal_stop')).toEqual([{ tab: 'one' }, { tab: 'two' }]);
+  expect((await saved(page)).tabs.map((tab) => tab.id)).toEqual(['three']);
+  await expect(current(page)).toHaveAttribute('data-tab', 'three');
+  await expect(page.locator('.terminal-view')).toHaveCount(1);
+});
+
+test('closing a running tab asks first', async ({ page }) => {
+  await page.getByRole('button', { name: 'Close Codex' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(tabRow(page, 'two')).toBeVisible();
+  await page.getByRole('button', { name: 'Close Codex' }).click();
+  await dialog.getByRole('button', { name: 'Close tab' }).click();
+  await expect(tabRow(page, 'two')).toHaveCount(0);
+  expect(await calls(page, 'terminal_stop')).toEqual([{ tab: 'two' }]);
+});
+
+test('Ctrl+Tab and Ctrl+Shift+Tab move through the rail, with the keyboard', async ({ page }) => {
+  expect(await typingIn(page)).toBe('one');
+  for (const [key, tab] of [
+    ['Control+Tab', 'two'],
+    ['Control+Tab', 'three'],
+    ['Control+Tab', 'one'],
+    ['Control+Shift+Tab', 'three'],
+  ]) {
+    await page.keyboard.press(key);
+    await expect(current(page)).toHaveAttribute('data-tab', tab);
+    expect(await typingIn(page)).toBe(tab);
+    await expect(page.locator('.terminal-view:visible')).toHaveAttribute('data-tab', tab);
+  }
+  // None of it reached a program.
+  expect(await calls(page, 'terminal_write')).toEqual([]);
+});
+
+test('Ctrl+Shift+T asks for a new tab', async ({ page }) => {
+  await page.keyboard.press('Control+Shift+T');
+  const dialog = page.getByRole('dialog', { name: 'New tab' });
+  await expect(dialog).toBeVisible();
+  // The dialog has the keyboard to itself.
+  await page.keyboard.press('Control+Tab');
+  await expect(current(page)).toHaveAttribute('data-tab', 'one');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  expect(await typingIn(page)).toBe('one');
+  expect(await calls(page, 'terminal_write')).toEqual([]);
+});
+
+test('Ctrl+Shift+W closes the visible tab', async ({ page }) => {
+  await page.keyboard.press('Control+Shift+W');
+  await page.getByRole('dialog').getByRole('button', { name: 'Close tab' }).click();
+  await expect(tabRow(page, 'one')).toHaveCount(0);
+  await expect(current(page)).toHaveAttribute('data-tab', 'two');
+  expect(await typingIn(page)).toBe('two');
+  expect(await calls(page, 'terminal_write')).toEqual([]);
+});
+
+test('the rail can be hidden, still showing that a tab waits', async ({ page }) => {
+  await page.getByRole('button', { name: 'Hide the tab rail' }).click();
+  await expect(tabRow(page, 'one')).toHaveCount(0);
+  await page.evaluate(() => window.backend.status({ tab: 'three', status: { kind: 'waiting' } }));
+  await expect(page.getByRole('img', { name: 'waiting for you' })).toBeVisible();
+  await page.getByRole('button', { name: 'Show the tab rail' }).click();
+  await expect(tabRow(page, 'one')).toBeVisible();
+});

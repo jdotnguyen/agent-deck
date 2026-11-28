@@ -1,0 +1,1043 @@
+{
+    "parsed":  {
+                   "claude":  {
+                                  "limits":  [
+                                                 {
+                                                     "group":  "",
+                                                     "label":  "5 hour",
+                                                     "used":  17,
+                                                     "reset":  1795827000,
+                                                     "minutes":  300,
+                                                     "note":  ""
+                                                 },
+                                                 {
+                                                     "group":  "",
+                                                     "label":  "Week",
+                                                     "used":  47,
+                                                     "reset":  1796220000,
+                                                     "minutes":  10080,
+                                                     "note":  ""
+                                                 },
+                                                 {
+                                                     "group":  "",
+                                                     "label":  "Week · Fable",
+                                                     "used":  0,
+                                                     "reset":  1796220000,
+                                                     "minutes":  10080,
+                                                     "note":  ""
+                                                 }
+                                             ],
+                                  "extra":  [
+                                                "Last 24h: 3657 requests in 57 sessions",
+                                                "Last 7d: 19320 requests in 165 sessions"
+                                            ]
+                              },
+                   "codex":  {
+                                 "limits":  [
+                                                {
+                                                    "group":  "",
+                                                    "label":  "5 hour",
+                                                    "used":  1,
+                                                    "reset":  1795828445,
+                                                    "minutes":  300,
+                                                    "note":  ""
+                                                },
+                                                {
+                                                    "group":  "",
+                                                    "label":  "Week",
+                                                    "used":  0,
+                                                    "reset":  1796415245,
+                                                    "minutes":  10080,
+                                                    "note":  ""
+                                                }
+                                            ],
+                                 "extra":  [
+                                               "Plan: plus",
+                                               "★ 1 free limit reset available"
+                                           ]
+                             },
+                   "antigravity":  {
+                                       "limits":  [
+                                                      {
+                                                          "group":  "Gemini",
+                                                          "label":  "5 hour",
+                                                          "used":  0.1,
+                                                          "reset":  1795829730,
+                                                          "minutes":  300,
+                                                          "note":  ""
+                                                      },
+                                                      {
+                                                          "group":  "Gemini",
+                                                          "label":  "Week",
+                                                          "used":  25.5,
+                                                          "reset":  1796308193,
+                                                          "minutes":  10080,
+                                                          "note":  ""
+                                                      },
+                                                      {
+                                                          "group":  "Claude and GPT",
+                                                          "label":  "5 hour",
+                                                          "used":  0,
+                                                          "reset":  0,
+                                                          "minutes":  300,
+                                                          "note":  ""
+                                                      },
+                                                      {
+                                                          "group":  "Claude and GPT",
+                                                          "label":  "Week",
+                                                          "used":  46.8,
+                                                          "reset":  1796186413,
+                                                          "minutes":  10080,
+                                                          "note":  ""
+                                                      }
+                                                  ],
+                                       "extra":  [
+
+                                                 ]
+                                   }
+               },
+    "resets":  [
+                   1795809000,
+                   1796202000,
+                   1796202300,
+                   1795611600,
+                   1827061200,
+                   1798934400,
+                   1798718400,
+                   1795856400,
+                   1795784400,
+                   1795870740,
+                   1795822200,
+                   1803978000,
+                   0,
+                   0,
+                   0,
+                   0,
+                   0,
+                   1827345000,
+                   1827738000,
+                   1827738300,
+                   1827147600,
+                   1827061200,
+                   1798934400,
+                   1798718400,
+                   1798707600,
+                   1798722000,
+                   1798721940,
+                   1798673400,
+                   1803978000,
+                   0,
+                   0,
+                   0,
+                   0,
+                   0,
+                   1827345000,
+                   1827738000,
+                   1827738300,
+                   1827147600,
+                   1827061200,
+                   1798934400,
+                   1830254400,
+                   1798794000,
+                   1798808400,
+                   1798808340,
+                   1798846200,
+                   1803978000,
+                   0,
+                   0,
+                   0,
+                   0,
+                   0,
+                   1795809000,
+                   1796202000,
+                   1796202300,
+                   1795611600,
+                   1795525200,
+                   1798934400,
+                   1798718400,
+                   1772182800,
+                   1772197200,
+                   1772197140,
+                   1772235000,
+                   1772442000,
+                   0,
+                   0,
+                   0,
+                   0,
+                   0
+               ],
+    "models":  {
+                   "claude":  [
+                                  "fable",
+                                  "opus",
+                                  "sonnet",
+                                  "haiku"
+                              ],
+                   "claudeEfforts":  [
+                                         "low",
+                                         "medium",
+                                         "high",
+                                         "xhigh",
+                                         "max"
+                                     ],
+                   "codex":  [
+                                 "gpt-a",
+                                 "gpt-b",
+                                 "gpt-c",
+                                 "gpt-e",
+                                 "gpt-d"
+                             ],
+                   "codexEfforts":  {
+                                        "default":  [
+                                                        "low",
+                                                        "high",
+                                                        "ultra"
+                                                    ],
+                                        "gpt-a":  [
+                                                      "low",
+                                                      "high",
+                                                      "ultra"
+                                                  ],
+                                        "gpt-b":  [
+                                                      "minimal",
+                                                      "medium"
+                                                  ],
+                                        "gpt-c":  [
+
+                                                  ],
+                                        "gpt-d":  [
+                                                      "low"
+                                                  ],
+                                        "gpt-e":  [
+                                                      "low",
+                                                      "medium",
+                                                      "high",
+                                                      "xhigh"
+                                                  ],
+                                        "gpt-hidden":  [
+
+                                                       ],
+                                        "no-such":  [
+
+                                                    ]
+                                    },
+                   "antigravity":  [
+                                       {
+                                           "id":  "gemini-4-neon-high",
+                                           "name":  "Gemini 4 Neon (High)"
+                                       },
+                                       {
+                                           "id":  "gemini-4-neon-xhigh",
+                                           "name":  "Gemini 4 Neon (XHigh)"
+                                       },
+                                       {
+                                           "id":  "gemini-4-neon-medium",
+                                           "name":  "Gemini 4 Neon (Medium)"
+                                       },
+                                       {
+                                           "id":  "gemini-4-neon-low",
+                                           "name":  "Gemini 4 Neon (Low)"
+                                       },
+                                       {
+                                           "id":  "gemini-4-carbon-medium",
+                                           "name":  "Gemini 4 Carbon (Medium)"
+                                       },
+                                       {
+                                           "id":  "gemini-4-carbon-high",
+                                           "name":  "Gemini 4 Carbon (High)"
+                                       },
+                                       {
+                                           "id":  "gemini-4-carbon-low",
+                                           "name":  "Gemini 4 Carbon (Low)"
+                                       },
+                                       {
+                                           "id":  "gemini-4-argon-medium",
+                                           "name":  "Gemini 4 Argon (Medium)"
+                                       },
+                                       {
+                                           "id":  "gemini-4-argon-high",
+                                           "name":  "Gemini 4 Argon (High)"
+                                       },
+                                       {
+                                           "id":  "gemini-4-argon-low",
+                                           "name":  "Gemini 4 Argon (Low)"
+                                       },
+                                       {
+                                           "id":  "gemini-4-hydrogen-high",
+                                           "name":  "Gemini 4 Hydrogen (High)"
+                                       },
+                                       {
+                                           "id":  "gemini-4-hydrogen-xhigh",
+                                           "name":  "Gemini 4 Hydrogen (XHigh)"
+                                       },
+                                       {
+                                           "id":  "gemini-4-hydrogen-medium",
+                                           "name":  "Gemini 4 Hydrogen (Medium)"
+                                       },
+                                       {
+                                           "id":  "gemini-4-hydrogen-low",
+                                           "name":  "Gemini 4 Hydrogen (Low)"
+                                       },
+                                       {
+                                           "id":  "gemini-pro-orchestrator-neon",
+                                           "name":  "Orchestrator (Neon)"
+                                       },
+                                       {
+                                           "id":  "gemini-pro-orchestrator",
+                                           "name":  "Orchestrator (Carbon)"
+                                       },
+                                       {
+                                           "id":  "gemini-pro-orchestrator-argon",
+                                           "name":  "Orchestrator (Argon)"
+                                       },
+                                       {
+                                           "id":  "gemini-3.8-flash-high",
+                                           "name":  "Gemini 3.8 Flash (High)"
+                                       },
+                                       {
+                                           "id":  "gemini-3.8-flash-medium",
+                                           "name":  "Gemini 3.8 Flash (Medium)"
+                                       },
+                                       {
+                                           "id":  "gemini-3.8-flash-low",
+                                           "name":  "Gemini 3.8 Flash (Low)"
+                                       },
+                                       {
+                                           "id":  "claude-opus-5-5-low",
+                                           "name":  "Claude Opus 5.5 (Low)"
+                                       },
+                                       {
+                                           "id":  "claude-opus-5-5-medium",
+                                           "name":  "Claude Opus 5.5 (Medium)"
+                                       },
+                                       {
+                                           "id":  "claude-opus-5-5-high",
+                                           "name":  "Claude Opus 5.5 (High)"
+                                       },
+                                       {
+                                           "id":  "claude-sonnet-5-5-low",
+                                           "name":  "Claude Sonnet 5.5 (Low)"
+                                       },
+                                       {
+                                           "id":  "claude-sonnet-5-5-medium",
+                                           "name":  "Claude Sonnet 5.5 (Medium)"
+                                       },
+                                       {
+                                           "id":  "claude-sonnet-5-5-high",
+                                           "name":  "Claude Sonnet 5.5 (High)"
+                                       },
+                                       {
+                                           "id":  "gpt-oss-120b-medium",
+                                           "name":  "GPT-OSS 120B (Medium)"
+                                       }
+                                   ],
+                   "defaults":  {
+                                    "claude":  "sonnet",
+                                    "codex":  "gpt-a",
+                                    "antigravity":  "Gemini 4 Hydrogen (Medium)"
+                                }
+               },
+    "rules":  [
+                  {
+                      "name":  "nothing fetched",
+                      "best":  null,
+                      "agents":  {
+                                     "claude":  {
+                                                    "headline":  [
+
+                                                                 ],
+                                                    "low":  [
+
+                                                            ],
+                                                    "alternative":  null
+                                                },
+                                     "codex":  {
+                                                   "headline":  [
+
+                                                                ],
+                                                   "low":  [
+
+                                                           ],
+                                                   "alternative":  null
+                                               },
+                                     "antigravity":  {
+                                                         "headline":  [
+
+                                                                      ],
+                                                         "low":  [
+
+                                                                 ],
+                                                         "alternative":  null
+                                                     }
+                                 }
+                  },
+                  {
+                      "name":  "claude week nearly used up",
+                      "best":  "codex",
+                      "agents":  {
+                                     "claude":  {
+                                                    "headline":  [
+                                                                     "|5 hour",
+                                                                     "|Week"
+                                                                 ],
+                                                    "low":  [
+                                                                "|Week"
+                                                            ],
+                                                    "alternative":  "codex"
+                                                },
+                                     "codex":  {
+                                                   "headline":  [
+                                                                    "|5 hour",
+                                                                    "|Week"
+                                                                ],
+                                                   "low":  [
+
+                                                           ],
+                                                   "alternative":  "antigravity"
+                                               },
+                                     "antigravity":  {
+                                                         "headline":  [
+                                                                          "Gemini|5 hour",
+                                                                          "Gemini|Week"
+                                                                      ],
+                                                         "low":  [
+
+                                                                 ],
+                                                         "alternative":  "codex"
+                                                     }
+                                 }
+                  },
+                  {
+                      "name":  "at the threshold",
+                      "best":  "codex",
+                      "agents":  {
+                                     "claude":  {
+                                                    "headline":  [
+                                                                     "|5 hour",
+                                                                     "|Week"
+                                                                 ],
+                                                    "low":  [
+                                                                "|5 hour"
+                                                            ],
+                                                    "alternative":  "codex"
+                                                },
+                                     "codex":  {
+                                                   "headline":  [
+                                                                    "|5 hour",
+                                                                    "|Week"
+                                                                ],
+                                                   "low":  [
+
+                                                           ],
+                                                   "alternative":  null
+                                               },
+                                     "antigravity":  {
+                                                         "headline":  [
+                                                                          "Gemini|5 hour",
+                                                                          "Gemini|Week"
+                                                                      ],
+                                                         "low":  [
+                                                                     "Gemini|Week"
+                                                                 ],
+                                                         "alternative":  "codex"
+                                                     }
+                                 }
+                  },
+                  {
+                      "name":  "reset passed",
+                      "best":  "claude",
+                      "agents":  {
+                                     "claude":  {
+                                                    "headline":  [
+                                                                     "|5 hour",
+                                                                     "|Week"
+                                                                 ],
+                                                    "low":  [
+
+                                                            ],
+                                                    "alternative":  "codex"
+                                                },
+                                     "codex":  {
+                                                   "headline":  [
+                                                                    "|5 hour",
+                                                                    "|Week"
+                                                                ],
+                                                   "low":  [
+
+                                                           ],
+                                                   "alternative":  "claude"
+                                               },
+                                     "antigravity":  {
+                                                         "headline":  [
+
+                                                                      ],
+                                                         "low":  [
+
+                                                                 ],
+                                                         "alternative":  "claude"
+                                                     }
+                                 }
+                  },
+                  {
+                      "name":  "unknown reset",
+                      "best":  "codex",
+                      "agents":  {
+                                     "claude":  {
+                                                    "headline":  [
+                                                                     "|5 hour",
+                                                                     "|Week"
+                                                                 ],
+                                                    "low":  [
+                                                                "|5 hour"
+                                                            ],
+                                                    "alternative":  "codex"
+                                                },
+                                     "codex":  {
+                                                   "headline":  [
+                                                                    "|5 hour",
+                                                                    "|Week"
+                                                                ],
+                                                   "low":  [
+
+                                                           ],
+                                                   "alternative":  null
+                                               },
+                                     "antigravity":  {
+                                                         "headline":  [
+
+                                                                      ],
+                                                         "low":  [
+
+                                                                 ],
+                                                         "alternative":  "codex"
+                                                     }
+                                 }
+                  },
+                  {
+                      "name":  "model week from the default",
+                      "best":  "claude",
+                      "agents":  {
+                                     "claude":  {
+                                                    "headline":  [
+                                                                     "|5 hour",
+                                                                     "|Week"
+                                                                 ],
+                                                    "low":  [
+                                                                "|Week · Sonnet"
+                                                            ],
+                                                    "alternative":  "codex"
+                                                },
+                                     "codex":  {
+                                                   "headline":  [
+                                                                    "|5 hour",
+                                                                    "|Week"
+                                                                ],
+                                                   "low":  [
+
+                                                           ],
+                                                   "alternative":  "claude"
+                                               },
+                                     "antigravity":  {
+                                                         "headline":  [
+
+                                                                      ],
+                                                         "low":  [
+
+                                                                 ],
+                                                         "alternative":  "claude"
+                                                     }
+                                 }
+                  },
+                  {
+                      "name":  "model week from the pick",
+                      "best":  "claude",
+                      "agents":  {
+                                     "claude":  {
+                                                    "headline":  [
+                                                                     "|5 hour",
+                                                                     "|Week"
+                                                                 ],
+                                                    "low":  [
+                                                                "|Week · Fable"
+                                                            ],
+                                                    "alternative":  "codex"
+                                                },
+                                     "codex":  {
+                                                   "headline":  [
+                                                                    "|5 hour",
+                                                                    "|Week"
+                                                                ],
+                                                   "low":  [
+
+                                                           ],
+                                                   "alternative":  "claude"
+                                               },
+                                     "antigravity":  {
+                                                         "headline":  [
+
+                                                                      ],
+                                                         "low":  [
+
+                                                                 ],
+                                                         "alternative":  "claude"
+                                                     }
+                                 }
+                  },
+                  {
+                      "name":  "model week not drawn on",
+                      "best":  "claude",
+                      "agents":  {
+                                     "claude":  {
+                                                    "headline":  [
+                                                                     "|5 hour",
+                                                                     "|Week"
+                                                                 ],
+                                                    "low":  [
+
+                                                            ],
+                                                    "alternative":  "codex"
+                                                },
+                                     "codex":  {
+                                                   "headline":  [
+                                                                    "|5 hour",
+                                                                    "|Week"
+                                                                ],
+                                                   "low":  [
+
+                                                           ],
+                                                   "alternative":  "claude"
+                                               },
+                                     "antigravity":  {
+                                                         "headline":  [
+
+                                                                      ],
+                                                         "low":  [
+
+                                                                 ],
+                                                         "alternative":  "claude"
+                                                     }
+                                 }
+                  },
+                  {
+                      "name":  "default model with a suffix",
+                      "best":  "claude",
+                      "agents":  {
+                                     "claude":  {
+                                                    "headline":  [
+                                                                     "|5 hour",
+                                                                     "|Week"
+                                                                 ],
+                                                    "low":  [
+
+                                                            ],
+                                                    "alternative":  null
+                                                },
+                                     "codex":  {
+                                                   "headline":  [
+
+                                                                ],
+                                                   "low":  [
+
+                                                           ],
+                                                   "alternative":  "claude"
+                                               },
+                                     "antigravity":  {
+                                                         "headline":  [
+
+                                                                      ],
+                                                         "low":  [
+
+                                                                 ],
+                                                         "alternative":  "claude"
+                                                     }
+                                 }
+                  },
+                  {
+                      "name":  "agy default pool is gemini",
+                      "best":  "claude",
+                      "agents":  {
+                                     "claude":  {
+                                                    "headline":  [
+                                                                     "|5 hour",
+                                                                     "|Week"
+                                                                 ],
+                                                    "low":  [
+
+                                                            ],
+                                                    "alternative":  null
+                                                },
+                                     "codex":  {
+                                                   "headline":  [
+
+                                                                ],
+                                                   "low":  [
+
+                                                           ],
+                                                   "alternative":  "claude"
+                                               },
+                                     "antigravity":  {
+                                                         "headline":  [
+                                                                          "Gemini|5 hour",
+                                                                          "Gemini|Week"
+                                                                      ],
+                                                         "low":  [
+                                                                     "Gemini|5 hour"
+                                                                 ],
+                                                         "alternative":  "claude"
+                                                     }
+                                 }
+                  },
+                  {
+                      "name":  "agy default pool is claude",
+                      "best":  "antigravity",
+                      "agents":  {
+                                     "claude":  {
+                                                    "headline":  [
+                                                                     "|5 hour",
+                                                                     "|Week"
+                                                                 ],
+                                                    "low":  [
+
+                                                            ],
+                                                    "alternative":  "antigravity"
+                                                },
+                                     "codex":  {
+                                                   "headline":  [
+
+                                                                ],
+                                                   "low":  [
+
+                                                           ],
+                                                   "alternative":  "antigravity"
+                                               },
+                                     "antigravity":  {
+                                                         "headline":  [
+                                                                          "Claude and GPT|5 hour",
+                                                                          "Claude and GPT|Week"
+                                                                      ],
+                                                         "low":  [
+
+                                                                 ],
+                                                         "alternative":  "claude"
+                                                     }
+                                 }
+                  },
+                  {
+                      "name":  "agy picked the other pool",
+                      "best":  "antigravity",
+                      "agents":  {
+                                     "claude":  {
+                                                    "headline":  [
+                                                                     "|5 hour",
+                                                                     "|Week"
+                                                                 ],
+                                                    "low":  [
+
+                                                            ],
+                                                    "alternative":  "antigravity"
+                                                },
+                                     "codex":  {
+                                                   "headline":  [
+
+                                                                ],
+                                                   "low":  [
+
+                                                           ],
+                                                   "alternative":  "antigravity"
+                                               },
+                                     "antigravity":  {
+                                                         "headline":  [
+                                                                          "Gemini|5 hour",
+                                                                          "Gemini|Week"
+                                                                      ],
+                                                         "low":  [
+                                                                     "Claude and GPT|5 hour"
+                                                                 ],
+                                                         "alternative":  "claude"
+                                                     }
+                                 }
+                  },
+                  {
+                      "name":  "agy picked gpt",
+                      "best":  "antigravity",
+                      "agents":  {
+                                     "claude":  {
+                                                    "headline":  [
+
+                                                                 ],
+                                                    "low":  [
+
+                                                            ],
+                                                    "alternative":  null
+                                                },
+                                     "codex":  {
+                                                   "headline":  [
+
+                                                                ],
+                                                   "low":  [
+
+                                                           ],
+                                                   "alternative":  null
+                                               },
+                                     "antigravity":  {
+                                                         "headline":  [
+                                                                          "Gemini|5 hour",
+                                                                          "Gemini|Week"
+                                                                      ],
+                                                         "low":  [
+                                                                     "Claude and GPT|Week"
+                                                                 ],
+                                                         "alternative":  null
+                                                     }
+                                 }
+                  },
+                  {
+                      "name":  "agy picked gemini over a claude default",
+                      "best":  "antigravity",
+                      "agents":  {
+                                     "claude":  {
+                                                    "headline":  [
+
+                                                                 ],
+                                                    "low":  [
+
+                                                            ],
+                                                    "alternative":  "antigravity"
+                                                },
+                                     "codex":  {
+                                                   "headline":  [
+
+                                                                ],
+                                                   "low":  [
+
+                                                           ],
+                                                   "alternative":  "antigravity"
+                                               },
+                                     "antigravity":  {
+                                                         "headline":  [
+                                                                          "Claude and GPT|5 hour",
+                                                                          "Claude and GPT|Week"
+                                                                      ],
+                                                         "low":  [
+                                                                     "Gemini|5 hour"
+                                                                 ],
+                                                         "alternative":  null
+                                                     }
+                                 }
+                  },
+                  {
+                      "name":  "all low",
+                      "best":  "claude",
+                      "agents":  {
+                                     "claude":  {
+                                                    "headline":  [
+                                                                     "|5 hour",
+                                                                     "|Week"
+                                                                 ],
+                                                    "low":  [
+                                                                "|5 hour"
+                                                            ],
+                                                    "alternative":  null
+                                                },
+                                     "codex":  {
+                                                   "headline":  [
+                                                                    "|5 hour",
+                                                                    "|Week"
+                                                                ],
+                                                   "low":  [
+                                                               "|Week"
+                                                           ],
+                                                   "alternative":  null
+                                               },
+                                     "antigravity":  {
+                                                         "headline":  [
+                                                                          "Gemini|5 hour",
+                                                                          "Gemini|Week"
+                                                                      ],
+                                                         "low":  [
+                                                                     "Gemini|5 hour",
+                                                                     "Gemini|Week"
+                                                                 ],
+                                                         "alternative":  null
+                                                     }
+                                 }
+                  },
+                  {
+                      "name":  "codex not installed",
+                      "best":  "antigravity",
+                      "agents":  {
+                                     "claude":  {
+                                                    "headline":  [
+                                                                     "|5 hour",
+                                                                     "|Week"
+                                                                 ],
+                                                    "low":  [
+                                                                "|5 hour"
+                                                            ],
+                                                    "alternative":  "antigravity"
+                                                },
+                                     "codex":  {
+                                                   "headline":  [
+                                                                    "|5 hour",
+                                                                    "|Week"
+                                                                ],
+                                                   "low":  [
+
+                                                           ],
+                                                   "alternative":  "antigravity"
+                                               },
+                                     "antigravity":  {
+                                                         "headline":  [
+                                                                          "Gemini|5 hour",
+                                                                          "Gemini|Week"
+                                                                      ],
+                                                         "low":  [
+
+                                                                 ],
+                                                         "alternative":  null
+                                                     }
+                                 }
+                  },
+                  {
+                      "name":  "tie goes to the first",
+                      "best":  "claude",
+                      "agents":  {
+                                     "claude":  {
+                                                    "headline":  [
+                                                                     "|5 hour",
+                                                                     "|Week"
+                                                                 ],
+                                                    "low":  [
+
+                                                            ],
+                                                    "alternative":  "codex"
+                                                },
+                                     "codex":  {
+                                                   "headline":  [
+                                                                    "|5 hour",
+                                                                    "|Week"
+                                                                ],
+                                                   "low":  [
+
+                                                           ],
+                                                   "alternative":  "claude"
+                                               },
+                                     "antigravity":  {
+                                                         "headline":  [
+                                                                          "Gemini|5 hour",
+                                                                          "Gemini|Week"
+                                                                      ],
+                                                         "low":  [
+
+                                                                 ],
+                                                         "alternative":  "claude"
+                                                     }
+                                 }
+                  },
+                  {
+                      "name":  "no room anywhere",
+                      "best":  null,
+                      "agents":  {
+                                     "claude":  {
+                                                    "headline":  [
+                                                                     "|5 hour",
+                                                                     "|Week"
+                                                                 ],
+                                                    "low":  [
+                                                                "|5 hour"
+                                                            ],
+                                                    "alternative":  null
+                                                },
+                                     "codex":  {
+                                                   "headline":  [
+                                                                    "|5 hour",
+                                                                    "|Week"
+                                                                ],
+                                                   "low":  [
+                                                               "|Week"
+                                                           ],
+                                                   "alternative":  null
+                                               },
+                                     "antigravity":  {
+                                                         "headline":  [
+                                                                          "Gemini|5 hour",
+                                                                          "Gemini|Week"
+                                                                      ],
+                                                         "low":  [
+                                                                     "Gemini|5 hour"
+                                                                 ],
+                                                         "alternative":  null
+                                                     }
+                                 }
+                  },
+                  {
+                      "name":  "own threshold",
+                      "best":  "codex",
+                      "agents":  {
+                                     "claude":  {
+                                                    "headline":  [
+                                                                     "|5 hour",
+                                                                     "|Week"
+                                                                 ],
+                                                    "low":  [
+                                                                "|5 hour"
+                                                            ],
+                                                    "alternative":  "codex"
+                                                },
+                                     "codex":  {
+                                                   "headline":  [
+                                                                    "|5 hour",
+                                                                    "|Week"
+                                                                ],
+                                                   "low":  [
+
+                                                           ],
+                                                   "alternative":  null
+                                               },
+                                     "antigravity":  {
+                                                         "headline":  [
+                                                                          "Gemini|5 hour",
+                                                                          "Gemini|Week"
+                                                                      ],
+                                                         "low":  [
+                                                                     "Gemini|5 hour"
+                                                                 ],
+                                                         "alternative":  "codex"
+                                                     }
+                                 }
+                  },
+                  {
+                      "name":  "only a week",
+                      "best":  "claude",
+                      "agents":  {
+                                     "claude":  {
+                                                    "headline":  [
+                                                                     "|Week"
+                                                                 ],
+                                                    "low":  [
+
+                                                            ],
+                                                    "alternative":  null
+                                                },
+                                     "codex":  {
+                                                   "headline":  [
+
+                                                                ],
+                                                   "low":  [
+
+                                                           ],
+                                                   "alternative":  "claude"
+                                               },
+                                     "antigravity":  {
+                                                         "headline":  [
+
+                                                                      ],
+                                                         "low":  [
+
+                                                                 ],
+                                                         "alternative":  "claude"
+                                                     }
+                                 }
+                  }
+              ]
+}

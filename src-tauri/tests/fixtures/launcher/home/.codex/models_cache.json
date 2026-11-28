@@ -1,0 +1,61 @@
+{
+ "models": [
+  {
+   "slug": "gpt-a",
+   "visibility": "list",
+   "supported_reasoning_levels": [
+    {
+     "effort": "low"
+    },
+    {
+     "effort": "high"
+    },
+    {
+     "effort": "ultra"
+    }
+   ]
+  },
+  {
+   "slug": "gpt-b",
+   "visibility": "list",
+   "supported_reasoning_levels": [
+    "minimal",
+    "medium"
+   ]
+  },
+  {
+   "slug": "gpt-c",
+   "visibility": "list"
+  },
+  {
+   "slug": "gpt-e",
+   "visibility": "list",
+   "supported_reasoning_levels": []
+  },
+  {
+   "slug": "gpt-hidden",
+   "visibility": "hide",
+   "supported_reasoning_levels": [
+    {
+     "effort": "low"
+    }
+   ]
+  },
+  {
+   "slug": "bad name",
+   "visibility": "list"
+  },
+  {
+   "slug": "gpt-d",
+   "visibility": "list",
+   "supported_reasoning_levels": [
+    {
+     "effort": "low"
+    },
+    {
+     "effort": "two words"
+    }
+   ]
+  }
+ ]
+}

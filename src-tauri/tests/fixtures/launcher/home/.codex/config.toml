@@ -1,0 +1,6 @@
+# comment
+model = "gpt-a"
+model_reasoning_effort = "xhigh"
+
+[profiles.other]
+model = "gpt-b"

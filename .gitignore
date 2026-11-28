@@ -1,0 +1,9 @@
+node_modules/
+dist/
+target/
+
+# Playwright's output.
+test-results/
+
+# Written by tauri-build on every build.
+src-tauri/gen/schemas/

@@ -1,0 +1,1587 @@
+{
+ "rules": [
+  {
+   "name": "nothing fetched",
+   "threshold": 90,
+   "agents": {
+    "claude": {
+     "installed": true,
+     "defaultModel": "",
+     "picked": "",
+     "limits": null
+    },
+    "codex": {
+     "installed": true,
+     "defaultModel": "",
+     "picked": "",
+     "limits": null
+    },
+    "antigravity": {
+     "installed": true,
+     "defaultModel": "",
+     "picked": "",
+     "limits": null
+    }
+   }
+  },
+  {
+   "name": "claude week nearly used up",
+   "threshold": 90,
+   "agents": {
+    "claude": {
+     "installed": true,
+     "defaultModel": "",
+     "picked": "",
+     "limits": [
+      {
+       "group": "",
+       "label": "5 hour",
+       "used": 10,
+       "minutes": 300,
+       "resetIn": 1000
+      },
+      {
+       "group": "",
+       "label": "Week",
+       "used": 94,
+       "minutes": 10080,
+       "resetIn": 1000
+      }
+     ]
+    },
+    "codex": {
+     "installed": true,
+     "defaultModel": "",
+     "picked": "",
+     "limits": [
+      {
+       "group": "",
+       "label": "5 hour",
+       "used": 20,
+       "minutes": 300,
+       "resetIn": 1000
+      },
+      {
+       "group": "",
+       "label": "Week",
+       "used": 30,
+       "minutes": 10080,
+       "resetIn": 1000
+      }
+     ]
+    },
+    "antigravity": {
+     "installed": true,
+     "defaultModel": "",
+     "picked": "",
+     "limits": [
+      {
+       "group": "Gemini",
+       "label": "5 hour",
+       "used": 50,
+       "minutes": 300,
+       "resetIn": 1000
+      },
+      {
+       "group": "Gemini",
+       "label": "Week",
+       "used": 60,
+       "minutes": 10080,
+       "resetIn": 1000
+      },
+      {
+       "group": "Claude and GPT",
+       "label": "5 hour",
+       "used": 0,
+       "minutes": 300,
+       "resetIn": 1000
+      },
+      {
+       "group": "Claude and GPT",
+       "label": "Week",
+       "used": 0,
+       "minutes": 10080,
+       "resetIn": 1000
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "at the threshold",
+   "threshold": 90,
+   "agents": {
+    "claude": {
+     "installed": true,
+     "defaultModel": "",
+     "picked": "",
+     "limits": [
+      {
+       "group": "",
+       "label": "5 hour",
+       "used": 90,
+       "minutes": 300,
+       "resetIn": 1000
+      },
+      {
+       "group": "",
+       "label": "Week",
+       "used": 10,
+       "minutes": 10080,
+       "resetIn": 1000
+      }
+     ]
+    },
+    "codex": {
+     "installed": true,
+     "defaultModel": "",
+     "picked": "",
+     "limits": [
+      {
+       "group": "",
+       "label": "5 hour",
+       "used": 89.9,
+       "minutes": 300,
+       "resetIn": 1000
+      },
+      {
+       "group": "",
+       "label": "Week",
+       "used": 10,
+       "minutes": 10080,
+       "resetIn": 1000
+      }
+     ]
+    },
+    "antigravity": {
+     "installed": true,
+     "defaultModel": "",
+     "picked": "",
+     "limits": [
+      {
+       "group": "Gemini",
+       "label": "5 hour",
+       "used": 0,
+       "minutes": 300,
+       "resetIn": 1000
+      },
+      {
+       "group": "Gemini",
+       "label": "Week",
+       "used": 91,
+       "minutes": 10080,
+       "resetIn": 1000
+      },
+      {
+       "group": "Claude and GPT",
+       "label": "5 hour",
+       "used": 0,
+       "minutes": 300,
+       "resetIn": 1000
+      },
+      {
+       "group": "Claude and GPT",
+       "label": "Week",
+       "used": 0,
+       "minutes": 10080,
+       "resetIn": 1000
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "reset passed",
+   "threshold": 90,
+   "agents": {
+    "claude": {
+     "installed": true,
+     "defaultModel": "",
+     "picked": "",
+     "limits": [
+      {
+       "group": "",
+       "label": "5 hour",
+       "used": 99,
+       "minutes": 300,
+       "resetIn": -60
+      },
+      {
+       "group": "",
+       "label": "Week",
+       "used": 40,
+       "minutes": 10080,
+       "resetIn": 1000
+      }
+     ]
+    },
+    "codex": {
+     "installed": true,
+     "defaultModel": "",
+     "picked": "",
+     "limits": [
+      {
+       "group": "",
+       "label": "5 hour",
+       "used": 50,
+       "minutes": 300,
+       "resetIn": 1000
+      },
+      {
+       "group": "",
+       "label": "Week",
+       "used": 50,
+       "minutes": 10080,
+       "resetIn": 1000
+      }
+     ]
+    },
+    "antigravity": {
+     "installed": true,
+     "defaultModel": "",
+     "picked": "",
+     "limits": null
+    }
+   }
+  },
+  {
+   "name": "unknown reset",
+   "threshold": 90,
+   "agents": {
+    "claude": {
+     "installed": true,
+     "defaultModel": "",
+     "picked": "",
+     "limits": [
+      {
+       "group": "",
+       "label": "5 hour",
+       "used": 99,
+       "minutes": 300,
+       "resetIn": null
+      },
+      {
+       "group": "",
+       "label": "Week",
+       "used": 40,
+       "minutes": 10080,
+       "resetIn": 1000
+      }
+     ]
+    },
+    "codex": {
+     "installed": true,
+     "defaultModel": "",
+     "picked": "",
+     "limits": [
+      {
+       "group": "",
+       "label": "5 hour",
+       "used": 50,
+       "minutes": 300,
+       "resetIn": 1000
+      },
+      {
+       "group": "",
+       "label": "Week",
+       "used": 50,
+       "minutes": 10080,
+       "resetIn": 1000
+      }
+     ]
+    },
+    "antigravity": {
+     "installed": true,
+     "defaultModel": "",
+     "picked": "",
+     "limits": null
+    }
+   }
+  },
+  {
+   "name": "model week from the default",
+   "threshold": 90,
+   "agents": {
+    "claude": {
+     "installed": true,
+     "defaultModel": "sonnet",
+     "picked": "",
+     "limits": [
+      {
+       "group": "",
+       "label": "5 hour",
+       "used": 10,
+       "minutes": 300,
+       "resetIn": 1000
+      },
+      {
+       "group": "",
+       "label": "Week",
+       "used": 10,
+       "minutes": 10080,
+       "resetIn": 1000
+      },
+      {
+       "group": "",
+       "label": "Week · Sonnet",
+       "used": 96,
+       "minutes": 10080,
+       "resetIn": 1000
+      }
+     ]
+    },
+    "codex": {
+     "installed": true,
+     "defaultModel": "",
+     "picked": "",
+     "limits": [
+      {
+       "group": "",
+       "label": "5 hour",
+       "used": 20,
+       "minutes": 300,
+       "resetIn": 1000
+      },
+      {
+       "group": "",
+       "label": "Week",
+       "used": 20,
+       "minutes": 10080,
+       "resetIn": 1000
+      }
+     ]
+    },
+    "antigravity": {
+     "installed": true,
+     "defaultModel": "",
+     "picked": "",
+     "limits": null
+    }
+   }
+  },
+  {
+   "name": "model week from the pick",
+   "threshold": 90,
+   "agents": {
+    "claude": {
+     "installed": true,
+     "defaultModel": "sonnet",
+     "picked": "fable",
+     "limits": [
+      {
+       "group": "",
+       "label": "5 hour",
+       "used": 10,
+       "minutes": 300,
+       "resetIn": 1000
+      },
+      {
+       "group": "",
+       "label": "Week",
+       "used": 10,
+       "minutes": 10080,
+       "resetIn": 1000
+      },
+      {
+       "group": "",
+       "label": "Week · Fable",
+       "used": 96,
+       "minutes": 10080,
+       "resetIn": 1000
+      },
+      {
+       "group": "",
+       "label": "Week · Opus",
+       "used": 20,
+       "minutes": 10080,
+       "resetIn": 1000
+      }
+     ]
+    },
+    "codex": {
+     "installed": true,
+     "defaultModel": "",
+     "picked": "",
+     "limits": [
+      {
+       "group": "",
+       "label": "5 hour",
+       "used": 20,
+       "minutes": 300,
+       "resetIn": 1000
+      },
+      {
+       "group": "",
+       "label": "Week",
+       "used": 20,
+       "minutes": 10080,
+       "resetIn": 1000
+      }
+     ]
+    },
+    "antigravity": {
+     "installed": true,
+     "defaultModel": "",
+     "picked": "",
+     "limits": null
+    }
+   }
+  },
+  {
+   "name": "model week not drawn on",
+   "threshold": 90,
+   "agents": {
+    "claude": {
+     "installed": true,
+     "defaultModel": "sonnet",
+     "picked": "opus",
+     "limits": [
+      {
+       "group": "",
+       "label": "5 hour",
+       "used": 10,
+       "minutes": 300,
+       "resetIn": 1000
+      },
+      {
+       "group": "",
+       "label": "Week",
+       "used": 10,
+       "minutes": 10080,
+       "resetIn": 1000
+      },
+      {
+       "group": "",
+       "label": "Week · Fable",
+       "used": 96,
+       "minutes": 10080,
+       "resetIn": 1000
+      }
+     ]
+    },
+    "codex": {
+     "installed": true,
+     "defaultModel": "",
+     "picked": "",
+     "limits": [
+      {
+       "group": "",
+       "label": "5 hour",
+       "used": 20,
+       "minutes": 300,
+       "resetIn": 1000
+      },
+      {
+       "group": "",
+       "label": "Week",
+       "used": 20,
+       "minutes": 10080,
+       "resetIn": 1000
+      }
+     ]
+    },
+    "antigravity": {
+     "installed": true,
+     "defaultModel": "",
+     "picked": "",
+     "limits": null
+    }
+   }
+  },
+  {
+   "name": "default model with a suffix",
+   "threshold": 90,
+   "agents": {
+    "claude": {
+     "installed": true,
+     "defaultModel": "opus[1m]",
+     "picked": "",
+     "limits": [
+      {
+       "group": "",
+       "label": "5 hour",
+       "used": 10,
+       "minutes": 300,
+       "resetIn": 1000
+      },
+      {
+       "group": "",
+       "label": "Week",
+       "used": 10,
+       "minutes": 10080,
+       "resetIn": 1000
+      },
+      {
+       "group": "",
+       "label": "Week · Opus",
+       "used": 96,
+       "minutes": 10080,
+       "resetIn": 1000
+      }
+     ]
+    },
+    "codex": {
+     "installed": true,
+     "defaultModel": "",
+     "picked": "",
+     "limits": null
+    },
+    "antigravity": {
+     "installed": true,
+     "defaultModel": "",
+     "picked": "",
+     "limits": null
+    }
+   }
+  },
+  {
+   "name": "agy default pool is gemini",
+   "threshold": 90,
+   "agents": {
+    "claude": {
+     "installed": true,
+     "defaultModel": "",
+     "picked": "",
+     "limits": [
+      {
+       "group": "",
+       "label": "5 hour",
+       "used": 50,
+       "minutes": 300,
+       "resetIn": 1000
+      },
+      {
+       "group": "",
+       "label": "Week",
+       "used": 50,
+       "minutes": 10080,
+       "resetIn": 1000
+      }
+     ]
+    },
+    "codex": {
+     "installed": true,
+     "defaultModel": "",
+     "picked": "",
+     "limits": null
+    },
+    "antigravity": {
+     "installed": true,
+     "defaultModel": "Gemini 4 Hydrogen (Medium)",
+     "picked": "",
+     "limits": [
+      {
+       "group": "Gemini",
+       "label": "5 hour",
+       "used": 95,
+       "minutes": 300,
+       "resetIn": 1000
+      },
+      {
+       "group": "Gemini",
+       "label": "Week",
+       "used": 10,
+       "minutes": 10080,
+       "resetIn": 1000
+      },
+      {
+       "group": "Claude and GPT",
+       "label": "5 hour",
+       "used": 10,
+       "minutes": 300,
+       "resetIn": 1000
+      },
+      {
+       "group": "Claude and GPT",
+       "label": "Week",
+       "used": 10,
+       "minutes": 10080,
+       "resetIn": 1000
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "agy default pool is claude",
+   "threshold": 90,
+   "agents": {
+    "claude": {
+     "installed": true,
+     "defaultModel": "",
+     "picked": "",
+     "limits": [
+      {
+       "group": "",
+       "label": "5 hour",
+       "used": 50,
+       "minutes": 300,
+       "resetIn": 1000
+      },
+      {
+       "group": "",
+       "label": "Week",
+       "used": 50,
+       "minutes": 10080,
+       "resetIn": 1000
+      }
+     ]
+    },
+    "codex": {
+     "installed": true,
+     "defaultModel": "",
+     "picked": "",
+     "limits": null
+    },
+    "antigravity": {
+     "installed": true,
+     "defaultModel": "Claude Sonnet 5.5 (High)",
+     "picked": "",
+     "limits": [
+      {
+       "group": "Gemini",
+       "label": "5 hour",
+       "used": 95,
+       "minutes": 300,
+       "resetIn": 1000
+      },
+      {
+       "group": "Gemini",
+       "label": "Week",
+       "used": 10,
+       "minutes": 10080,
+       "resetIn": 1000
+      },
+      {
+       "group": "Claude and GPT",
+       "label": "5 hour",
+       "used": 20,
+       "minutes": 300,
+       "resetIn": 1000
+      },
+      {
+       "group": "Claude and GPT",
+       "label": "Week",
+       "used": 30,
+       "minutes": 10080,
+       "resetIn": 1000
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "agy picked the other pool",
+   "threshold": 90,
+   "agents": {
+    "claude": {
+     "installed": true,
+     "defaultModel": "",
+     "picked": "",
+     "limits": [
+      {
+       "group": "",
+       "label": "5 hour",
+       "used": 50,
+       "minutes": 300,
+       "resetIn": 1000
+      },
+      {
+       "group": "",
+       "label": "Week",
+       "used": 50,
+       "minutes": 10080,
+       "resetIn": 1000
+      }
+     ]
+    },
+    "codex": {
+     "installed": true,
+     "defaultModel": "",
+     "picked": "",
+     "limits": null
+    },
+    "antigravity": {
+     "installed": true,
+     "defaultModel": "Gemini 4 Neon (Low)",
+     "picked": "claude-opus-5-5-high",
+     "limits": [
+      {
+       "group": "Gemini",
+       "label": "5 hour",
+       "used": 5,
+       "minutes": 300,
+       "resetIn": 1000
+      },
+      {
+       "group": "Gemini",
+       "label": "Week",
+       "used": 10,
+       "minutes": 10080,
+       "resetIn": 1000
+      },
+      {
+       "group": "Claude and GPT",
+       "label": "5 hour",
+       "used": 92,
+       "minutes": 300,
+       "resetIn": 1000
+      },
+      {
+       "group": "Claude and GPT",
+       "label": "Week",
+       "used": 30,
+       "minutes": 10080,
+       "resetIn": 1000
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "agy picked gpt",
+   "threshold": 90,
+   "agents": {
+    "claude": {
+     "installed": true,
+     "defaultModel": "",
+     "picked": "",
+     "limits": null
+    },
+    "codex": {
+     "installed": true,
+     "defaultModel": "",
+     "picked": "",
+     "limits": null
+    },
+    "antigravity": {
+     "installed": true,
+     "defaultModel": "",
+     "picked": "gpt-oss-120b-medium",
+     "limits": [
+      {
+       "group": "Gemini",
+       "label": "5 hour",
+       "used": 95,
+       "minutes": 300,
+       "resetIn": 1000
+      },
+      {
+       "group": "Gemini",
+       "label": "Week",
+       "used": 10,
+       "minutes": 10080,
+       "resetIn": 1000
+      },
+      {
+       "group": "Claude and GPT",
+       "label": "5 hour",
+       "used": 5,
+       "minutes": 300,
+       "resetIn": 1000
+      },
+      {
+       "group": "Claude and GPT",
+       "label": "Week",
+       "used": 99,
+       "minutes": 10080,
+       "resetIn": 1000
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "agy picked gemini over a claude default",
+   "threshold": 90,
+   "agents": {
+    "claude": {
+     "installed": true,
+     "defaultModel": "",
+     "picked": "",
+     "limits": null
+    },
+    "codex": {
+     "installed": true,
+     "defaultModel": "",
+     "picked": "",
+     "limits": null
+    },
+    "antigravity": {
+     "installed": true,
+     "defaultModel": "GPT-OSS 120B",
+     "picked": "gemini-4-neon-low",
+     "limits": [
+      {
+       "group": "Gemini",
+       "label": "5 hour",
+       "used": 95,
+       "minutes": 300,
+       "resetIn": 1000
+      },
+      {
+       "group": "Gemini",
+       "label": "Week",
+       "used": 10,
+       "minutes": 10080,
+       "resetIn": 1000
+      },
+      {
+       "group": "Claude and GPT",
+       "label": "5 hour",
+       "used": 5,
+       "minutes": 300,
+       "resetIn": 1000
+      },
+      {
+       "group": "Claude and GPT",
+       "label": "Week",
+       "used": 5,
+       "minutes": 10080,
+       "resetIn": 1000
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "all low",
+   "threshold": 90,
+   "agents": {
+    "claude": {
+     "installed": true,
+     "defaultModel": "",
+     "picked": "",
+     "limits": [
+      {
+       "group": "",
+       "label": "5 hour",
+       "used": 95,
+       "minutes": 300,
+       "resetIn": 1000
+      },
+      {
+       "group": "",
+       "label": "Week",
+       "used": 10,
+       "minutes": 10080,
+       "resetIn": 1000
+      }
+     ]
+    },
+    "codex": {
+     "installed": true,
+     "defaultModel": "",
+     "picked": "",
+     "limits": [
+      {
+       "group": "",
+       "label": "5 hour",
+       "used": 10,
+       "minutes": 300,
+       "resetIn": 1000
+      },
+      {
+       "group": "",
+       "label": "Week",
+       "used": 95,
+       "minutes": 10080,
+       "resetIn": 1000
+      }
+     ]
+    },
+    "antigravity": {
+     "installed": true,
+     "defaultModel": "",
+     "picked": "",
+     "limits": [
+      {
+       "group": "Gemini",
+       "label": "5 hour",
+       "used": 95,
+       "minutes": 300,
+       "resetIn": 1000
+      },
+      {
+       "group": "Gemini",
+       "label": "Week",
+       "used": 95,
+       "minutes": 10080,
+       "resetIn": 1000
+      },
+      {
+       "group": "Claude and GPT",
+       "label": "5 hour",
+       "used": 0,
+       "minutes": 300,
+       "resetIn": 1000
+      },
+      {
+       "group": "Claude and GPT",
+       "label": "Week",
+       "used": 0,
+       "minutes": 10080,
+       "resetIn": 1000
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "codex not installed",
+   "threshold": 90,
+   "agents": {
+    "claude": {
+     "installed": true,
+     "defaultModel": "",
+     "picked": "",
+     "limits": [
+      {
+       "group": "",
+       "label": "5 hour",
+       "used": 95,
+       "minutes": 300,
+       "resetIn": 1000
+      },
+      {
+       "group": "",
+       "label": "Week",
+       "used": 10,
+       "minutes": 10080,
+       "resetIn": 1000
+      }
+     ]
+    },
+    "codex": {
+     "installed": false,
+     "defaultModel": "",
+     "picked": "",
+     "limits": [
+      {
+       "group": "",
+       "label": "5 hour",
+       "used": 0,
+       "minutes": 300,
+       "resetIn": 1000
+      },
+      {
+       "group": "",
+       "label": "Week",
+       "used": 0,
+       "minutes": 10080,
+       "resetIn": 1000
+      }
+     ]
+    },
+    "antigravity": {
+     "installed": true,
+     "defaultModel": "",
+     "picked": "",
+     "limits": [
+      {
+       "group": "Gemini",
+       "label": "5 hour",
+       "used": 60,
+       "minutes": 300,
+       "resetIn": 1000
+      },
+      {
+       "group": "Gemini",
+       "label": "Week",
+       "used": 60,
+       "minutes": 10080,
+       "resetIn": 1000
+      },
+      {
+       "group": "Claude and GPT",
+       "label": "5 hour",
+       "used": 0,
+       "minutes": 300,
+       "resetIn": 1000
+      },
+      {
+       "group": "Claude and GPT",
+       "label": "Week",
+       "used": 0,
+       "minutes": 10080,
+       "resetIn": 1000
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "tie goes to the first",
+   "threshold": 90,
+   "agents": {
+    "claude": {
+     "installed": true,
+     "defaultModel": "",
+     "picked": "",
+     "limits": [
+      {
+       "group": "",
+       "label": "5 hour",
+       "used": 30,
+       "minutes": 300,
+       "resetIn": 1000
+      },
+      {
+       "group": "",
+       "label": "Week",
+       "used": 30,
+       "minutes": 10080,
+       "resetIn": 1000
+      }
+     ]
+    },
+    "codex": {
+     "installed": true,
+     "defaultModel": "",
+     "picked": "",
+     "limits": [
+      {
+       "group": "",
+       "label": "5 hour",
+       "used": 30,
+       "minutes": 300,
+       "resetIn": 1000
+      },
+      {
+       "group": "",
+       "label": "Week",
+       "used": 30,
+       "minutes": 10080,
+       "resetIn": 1000
+      }
+     ]
+    },
+    "antigravity": {
+     "installed": true,
+     "defaultModel": "",
+     "picked": "",
+     "limits": [
+      {
+       "group": "Gemini",
+       "label": "5 hour",
+       "used": 30,
+       "minutes": 300,
+       "resetIn": 1000
+      },
+      {
+       "group": "Gemini",
+       "label": "Week",
+       "used": 30,
+       "minutes": 10080,
+       "resetIn": 1000
+      },
+      {
+       "group": "Claude and GPT",
+       "label": "5 hour",
+       "used": 0,
+       "minutes": 300,
+       "resetIn": 1000
+      },
+      {
+       "group": "Claude and GPT",
+       "label": "Week",
+       "used": 0,
+       "minutes": 10080,
+       "resetIn": 1000
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "no room anywhere",
+   "threshold": 90,
+   "agents": {
+    "claude": {
+     "installed": true,
+     "defaultModel": "",
+     "picked": "",
+     "limits": [
+      {
+       "group": "",
+       "label": "5 hour",
+       "used": 100,
+       "minutes": 300,
+       "resetIn": 1000
+      },
+      {
+       "group": "",
+       "label": "Week",
+       "used": 0,
+       "minutes": 10080,
+       "resetIn": 1000
+      }
+     ]
+    },
+    "codex": {
+     "installed": true,
+     "defaultModel": "",
+     "picked": "",
+     "limits": [
+      {
+       "group": "",
+       "label": "5 hour",
+       "used": 0,
+       "minutes": 300,
+       "resetIn": 1000
+      },
+      {
+       "group": "",
+       "label": "Week",
+       "used": 100,
+       "minutes": 10080,
+       "resetIn": 1000
+      }
+     ]
+    },
+    "antigravity": {
+     "installed": true,
+     "defaultModel": "",
+     "picked": "",
+     "limits": [
+      {
+       "group": "Gemini",
+       "label": "5 hour",
+       "used": 110,
+       "minutes": 300,
+       "resetIn": 1000
+      },
+      {
+       "group": "Gemini",
+       "label": "Week",
+       "used": 0,
+       "minutes": 10080,
+       "resetIn": 1000
+      },
+      {
+       "group": "Claude and GPT",
+       "label": "5 hour",
+       "used": 0,
+       "minutes": 300,
+       "resetIn": 1000
+      },
+      {
+       "group": "Claude and GPT",
+       "label": "Week",
+       "used": 0,
+       "minutes": 10080,
+       "resetIn": 1000
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "own threshold",
+   "threshold": 50,
+   "agents": {
+    "claude": {
+     "installed": true,
+     "defaultModel": "",
+     "picked": "",
+     "limits": [
+      {
+       "group": "",
+       "label": "5 hour",
+       "used": 51,
+       "minutes": 300,
+       "resetIn": 1000
+      },
+      {
+       "group": "",
+       "label": "Week",
+       "used": 0,
+       "minutes": 10080,
+       "resetIn": 1000
+      }
+     ]
+    },
+    "codex": {
+     "installed": true,
+     "defaultModel": "",
+     "picked": "",
+     "limits": [
+      {
+       "group": "",
+       "label": "5 hour",
+       "used": 49,
+       "minutes": 300,
+       "resetIn": 1000
+      },
+      {
+       "group": "",
+       "label": "Week",
+       "used": 0,
+       "minutes": 10080,
+       "resetIn": 1000
+      }
+     ]
+    },
+    "antigravity": {
+     "installed": true,
+     "defaultModel": "",
+     "picked": "",
+     "limits": [
+      {
+       "group": "Gemini",
+       "label": "5 hour",
+       "used": 60,
+       "minutes": 300,
+       "resetIn": 1000
+      },
+      {
+       "group": "Gemini",
+       "label": "Week",
+       "used": 0,
+       "minutes": 10080,
+       "resetIn": 1000
+      },
+      {
+       "group": "Claude and GPT",
+       "label": "5 hour",
+       "used": 0,
+       "minutes": 300,
+       "resetIn": 1000
+      },
+      {
+       "group": "Claude and GPT",
+       "label": "Week",
+       "used": 0,
+       "minutes": 10080,
+       "resetIn": 1000
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "only a week",
+   "threshold": 90,
+   "agents": {
+    "claude": {
+     "installed": true,
+     "defaultModel": "",
+     "picked": "",
+     "limits": [
+      {
+       "group": "",
+       "label": "Week",
+       "used": 10,
+       "minutes": 10080,
+       "resetIn": 1000
+      }
+     ]
+    },
+    "codex": {
+     "installed": true,
+     "defaultModel": "",
+     "picked": "",
+     "limits": [
+      {
+       "group": "",
+       "label": "45m",
+       "used": 99,
+       "minutes": 45,
+       "resetIn": 1000
+      }
+     ]
+    },
+    "antigravity": {
+     "installed": true,
+     "defaultModel": "",
+     "picked": "",
+     "limits": null
+    }
+   }
+  }
+ ],
+ "resets": [
+  {
+   "now": "2026-11-27T13:00:00",
+   "text": "Nov 27, 7:50pm (America/Toronto)"
+  },
+  {
+   "now": "2026-11-27T13:00:00",
+   "text": "Dec 2, 9am (America/Toronto)"
+  },
+  {
+   "now": "2026-11-27T13:00:00",
+   "text": "Dec 2 at 9:05am"
+  },
+  {
+   "now": "2026-11-27T13:00:00",
+   "text": "Nov 25, 1pm"
+  },
+  {
+   "now": "2026-11-27T13:00:00",
+   "text": "Nov 24, 1pm"
+  },
+  {
+   "now": "2026-11-27T13:00:00",
+   "text": "Jan 3, 12am"
+  },
+  {
+   "now": "2026-11-27T13:00:00",
+   "text": "Dec 31, 12pm"
+  },
+  {
+   "now": "2026-11-27T13:00:00",
+   "text": "9am"
+  },
+  {
+   "now": "2026-11-27T13:00:00",
+   "text": "1pm"
+  },
+  {
+   "now": "2026-11-27T13:00:00",
+   "text": "12:59pm"
+  },
+  {
+   "now": "2026-11-27T13:00:00",
+   "text": "11:30 PM"
+  },
+  {
+   "now": "2026-11-27T13:00:00",
+   "text": "Feb 30, 9am"
+  },
+  {
+   "now": "2026-11-27T13:00:00",
+   "text": "Nov 27, 7:5pm"
+  },
+  {
+   "now": "2026-11-27T13:00:00",
+   "text": "Foo 2, 9am"
+  },
+  {
+   "now": "2026-11-27T13:00:00",
+   "text": "tomorrow"
+  },
+  {
+   "now": "2026-11-27T13:00:00",
+   "text": "in 5 hours"
+  },
+  {
+   "now": "2026-11-27T13:00:00",
+   "text": ""
+  },
+  {
+   "now": "2026-12-30T23:30:00",
+   "text": "Nov 27, 7:50pm (America/Toronto)"
+  },
+  {
+   "now": "2026-12-30T23:30:00",
+   "text": "Dec 2, 9am (America/Toronto)"
+  },
+  {
+   "now": "2026-12-30T23:30:00",
+   "text": "Dec 2 at 9:05am"
+  },
+  {
+   "now": "2026-12-30T23:30:00",
+   "text": "Nov 25, 1pm"
+  },
+  {
+   "now": "2026-12-30T23:30:00",
+   "text": "Nov 24, 1pm"
+  },
+  {
+   "now": "2026-12-30T23:30:00",
+   "text": "Jan 3, 12am"
+  },
+  {
+   "now": "2026-12-30T23:30:00",
+   "text": "Dec 31, 12pm"
+  },
+  {
+   "now": "2026-12-30T23:30:00",
+   "text": "9am"
+  },
+  {
+   "now": "2026-12-30T23:30:00",
+   "text": "1pm"
+  },
+  {
+   "now": "2026-12-30T23:30:00",
+   "text": "12:59pm"
+  },
+  {
+   "now": "2026-12-30T23:30:00",
+   "text": "11:30 PM"
+  },
+  {
+   "now": "2026-12-30T23:30:00",
+   "text": "Feb 30, 9am"
+  },
+  {
+   "now": "2026-12-30T23:30:00",
+   "text": "Nov 27, 7:5pm"
+  },
+  {
+   "now": "2026-12-30T23:30:00",
+   "text": "Foo 2, 9am"
+  },
+  {
+   "now": "2026-12-30T23:30:00",
+   "text": "tomorrow"
+  },
+  {
+   "now": "2026-12-30T23:30:00",
+   "text": "in 5 hours"
+  },
+  {
+   "now": "2026-12-30T23:30:00",
+   "text": ""
+  },
+  {
+   "now": "2027-01-01T08:00:00",
+   "text": "Nov 27, 7:50pm (America/Toronto)"
+  },
+  {
+   "now": "2027-01-01T08:00:00",
+   "text": "Dec 2, 9am (America/Toronto)"
+  },
+  {
+   "now": "2027-01-01T08:00:00",
+   "text": "Dec 2 at 9:05am"
+  },
+  {
+   "now": "2027-01-01T08:00:00",
+   "text": "Nov 25, 1pm"
+  },
+  {
+   "now": "2027-01-01T08:00:00",
+   "text": "Nov 24, 1pm"
+  },
+  {
+   "now": "2027-01-01T08:00:00",
+   "text": "Jan 3, 12am"
+  },
+  {
+   "now": "2027-01-01T08:00:00",
+   "text": "Dec 31, 12pm"
+  },
+  {
+   "now": "2027-01-01T08:00:00",
+   "text": "9am"
+  },
+  {
+   "now": "2027-01-01T08:00:00",
+   "text": "1pm"
+  },
+  {
+   "now": "2027-01-01T08:00:00",
+   "text": "12:59pm"
+  },
+  {
+   "now": "2027-01-01T08:00:00",
+   "text": "11:30 PM"
+  },
+  {
+   "now": "2027-01-01T08:00:00",
+   "text": "Feb 30, 9am"
+  },
+  {
+   "now": "2027-01-01T08:00:00",
+   "text": "Nov 27, 7:5pm"
+  },
+  {
+   "now": "2027-01-01T08:00:00",
+   "text": "Foo 2, 9am"
+  },
+  {
+   "now": "2027-01-01T08:00:00",
+   "text": "tomorrow"
+  },
+  {
+   "now": "2027-01-01T08:00:00",
+   "text": "in 5 hours"
+  },
+  {
+   "now": "2027-01-01T08:00:00",
+   "text": ""
+  },
+  {
+   "now": "2026-02-27T00:00:00",
+   "text": "Nov 27, 7:50pm (America/Toronto)"
+  },
+  {
+   "now": "2026-02-27T00:00:00",
+   "text": "Dec 2, 9am (America/Toronto)"
+  },
+  {
+   "now": "2026-02-27T00:00:00",
+   "text": "Dec 2 at 9:05am"
+  },
+  {
+   "now": "2026-02-27T00:00:00",
+   "text": "Nov 25, 1pm"
+  },
+  {
+   "now": "2026-02-27T00:00:00",
+   "text": "Nov 24, 1pm"
+  },
+  {
+   "now": "2026-02-27T00:00:00",
+   "text": "Jan 3, 12am"
+  },
+  {
+   "now": "2026-02-27T00:00:00",
+   "text": "Dec 31, 12pm"
+  },
+  {
+   "now": "2026-02-27T00:00:00",
+   "text": "9am"
+  },
+  {
+   "now": "2026-02-27T00:00:00",
+   "text": "1pm"
+  },
+  {
+   "now": "2026-02-27T00:00:00",
+   "text": "12:59pm"
+  },
+  {
+   "now": "2026-02-27T00:00:00",
+   "text": "11:30 PM"
+  },
+  {
+   "now": "2026-02-27T00:00:00",
+   "text": "Feb 30, 9am"
+  },
+  {
+   "now": "2026-02-27T00:00:00",
+   "text": "Nov 27, 7:5pm"
+  },
+  {
+   "now": "2026-02-27T00:00:00",
+   "text": "Foo 2, 9am"
+  },
+  {
+   "now": "2026-02-27T00:00:00",
+   "text": "tomorrow"
+  },
+  {
+   "now": "2026-02-27T00:00:00",
+   "text": "in 5 hours"
+  },
+  {
+   "now": "2026-02-27T00:00:00",
+   "text": ""
+  }
+ ],
+ "picks": [
+  "",
+  "gpt-a",
+  "gpt-b",
+  "gpt-c",
+  "gpt-d",
+  "gpt-e",
+  "gpt-hidden",
+  "no-such"
+ ]
+}

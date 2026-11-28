@@ -1,0 +1,1 @@
+{"conversation_id":"00000000-0000-0000-0000-000000000000","status":"SUCCESS","response":"`C:/Program Files/Git/usage` does not exist.","duration_seconds":22.8623114,"num_turns":1,"usage":{"input_tokens":16804,"output_tokens":897,"thinking_tokens":663,"cache_read_tokens":20153,"total_tokens":17701}}

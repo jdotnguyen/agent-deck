@@ -1,0 +1,263 @@
+// One block per requirement of specs/tab-groups, with its scenario first.
+
+import { describe, expect, test } from 'vitest';
+import {
+  addTab,
+  closeTab,
+  createGroup,
+  deleteGroup,
+  emptyRail,
+  groupSummary,
+  moveGroup,
+  moveTab,
+  railFromState,
+  railOrder,
+  renameGroup,
+  renameTab,
+  repoName,
+  setActive,
+  setCollapsed,
+  setGroupColor,
+  tabAt,
+  tabsIn,
+  type NewTab,
+} from './rail.ts';
+import type { Rail, StatusKind } from './types.ts';
+
+const ROOT = 'C:\\Users\\me\\Documents\\Git\\graphql-react';
+const FPS = `${ROOT}\\js-fps`;
+const DECK = `${ROOT}\\agent-deck`;
+
+function ids() {
+  let next = 0;
+  return () => `id${++next}`;
+}
+
+/** A rail with these tabs opened in turn. */
+function opened(...specs: NewTab[]) {
+  const newId = ids();
+  let rail = emptyRail();
+  const tabs = specs.map((spec) => {
+    const result = addTab(rail, spec, newId);
+    rail = result.rail;
+    return result.tab;
+  });
+  return { rail, tabs, newId };
+}
+
+const claude = (folder: string): NewTab => ({ agent: 'claude', folder });
+const codex = (folder: string): NewTab => ({ agent: 'codex', folder });
+const order = (rail: Rail) => railOrder(rail).map((tab) => tab.id);
+const names = (rail: Rail) => rail.groups.map((group) => group.name);
+
+describe('Tabs sit in a vertical rail', () => {
+  test('Several tabs open', () => {
+    const { rail, tabs } = opened(claude(FPS), codex(FPS));
+    expect(railOrder(rail)).toEqual(tabs);
+    expect(tabs.map((tab) => [tab.agent, tab.title, repoName(tab.folder)])).toEqual([
+      ['claude', 'Claude Code', 'js-fps'],
+      ['codex', 'Codex', 'js-fps'],
+    ]);
+  });
+
+  test('a repo is named by its last folder, whatever the separators', () => {
+    expect(repoName(`${FPS}\\`)).toBe('js-fps');
+    expect(repoName('C:/work/js-fps/')).toBe('js-fps');
+    expect(repoName('C:\\')).toBe('C:');
+  });
+});
+
+describe('Tabs belong to groups', () => {
+  test('First tab in a repo', () => {
+    const { rail, tabs } = opened(claude(DECK));
+    expect(rail.groups).toEqual([
+      { id: tabs[0].group, name: 'agent-deck', color: null, collapsed: false, repo: DECK },
+    ]);
+    expect(rail.activeTab).toBe(tabs[0].id);
+  });
+
+  test('the next tab of the repo joins that group, however its path is written', () => {
+    const { rail, tabs } = opened(
+      claude(FPS),
+      claude(DECK),
+      codex(`${FPS.toUpperCase().replace(/\\/g, '/')}/`),
+    );
+    expect(names(rail)).toEqual(['js-fps', 'agent-deck']);
+    expect(tabs[2].group).toBe(tabs[0].group);
+    expect(order(rail)).toEqual([tabs[0].id, tabs[2].id, tabs[1].id]);
+  });
+
+  test('a new tab expands its group', () => {
+    const { rail, tabs, newId } = opened(claude(FPS));
+    const collapsed = setCollapsed(rail, tabs[0].group, true);
+    expect(addTab(collapsed, codex(FPS), newId).rail.groups[0].collapsed).toBe(false);
+  });
+
+  test('a saved tab whose group is missing gets one for its repo', () => {
+    const { rail } = opened(claude(FPS));
+    const loaded = railFromState({ ...rail, groups: [] }, ids());
+    expect(names(loaded)).toEqual(['js-fps']);
+    expect(loaded.tabs[0].group).toBe(loaded.groups[0].id);
+  });
+});
+
+describe('Groups can be edited', () => {
+  test('Rename and colour', () => {
+    const { rail, tabs, newId } = opened(claude(FPS));
+    const group = tabs[0].group;
+    const edited = setGroupColor(renameGroup(rail, group, 'Thalassa'), group, 'teal');
+    expect(edited.groups[0]).toMatchObject({ name: 'Thalassa', color: 'teal', repo: FPS });
+
+    const added = addTab(edited, codex(FPS), newId);
+    expect(added.tab.group).toBe(group);
+    expect(added.rail.groups).toHaveLength(1);
+  });
+
+  test('Delete a group with tabs', () => {
+    const { rail, tabs } = opened(claude(FPS), codex(FPS), claude(DECK));
+    const visible = setActive(rail, tabs[0].id);
+    const { rail: after, closed } = deleteGroup(visible, tabs[0].group);
+    expect(closed).toEqual([tabs[0].id, tabs[1].id]);
+    expect(names(after)).toEqual(['agent-deck']);
+    expect(order(after)).toEqual([tabs[2].id]);
+    expect(after.activeTab).toBe(tabs[2].id);
+  });
+
+  test('an empty group can be created and deleted', () => {
+    const { rail, newId } = opened(claude(FPS));
+    const created = createGroup(rail, 'Review', newId);
+    expect(created.group).toMatchObject({ name: 'Review', repo: null, collapsed: false });
+    expect(names(created.rail)).toEqual(['js-fps', 'Review']);
+    const deleted = deleteGroup(created.rail, created.group.id);
+    expect(deleted.closed).toEqual([]);
+    expect(deleted.rail).toEqual(rail);
+  });
+
+  test('collapse and expand', () => {
+    const { rail, tabs } = opened(claude(FPS));
+    const collapsed = setCollapsed(rail, tabs[0].group, true);
+    expect(collapsed.groups[0].collapsed).toBe(true);
+    expect(setCollapsed(collapsed, tabs[0].group, false)).toEqual(rail);
+  });
+
+  test('an empty name changes nothing', () => {
+    const { rail, tabs } = opened(claude(FPS));
+    expect(renameGroup(rail, tabs[0].group, '  ')).toBe(rail);
+  });
+});
+
+describe('Tabs and groups can be reordered', () => {
+  test('Move a tab to another group', () => {
+    const { rail, tabs, newId } = opened(claude(FPS), codex(FPS));
+    const review = createGroup(rail, 'Thalassa review', newId);
+    const first = moveTab(review.rail, tabs[0].id, review.group.id, null);
+    const moved = moveTab(first, tabs[1].id, review.group.id, tabs[0].id);
+    expect(tabsIn(moved, review.group.id).map((tab) => tab.id)).toEqual([tabs[1].id, tabs[0].id]);
+    expect(tabsIn(moved, tabs[0].group)).toEqual([]);
+    // The tab is the same session: only its group changed.
+    expect(moved.tabs.find((tab) => tab.id === tabs[1].id)).toEqual({
+      ...tabs[1],
+      group: review.group.id,
+    });
+  });
+
+  test('a tab moves within its group', () => {
+    const { rail, tabs } = opened(claude(FPS), codex(FPS), claude(FPS));
+    const [a, b, c] = tabs.map((tab) => tab.id);
+    const group = tabs[0].group;
+    expect(order(moveTab(rail, c, group, a))).toEqual([c, a, b]);
+    expect(order(moveTab(rail, a, group, c))).toEqual([b, a, c]);
+    expect(order(moveTab(rail, a, group, null))).toEqual([b, c, a]);
+  });
+
+  test('a move that changes nothing returns the same rail', () => {
+    const { rail, tabs } = opened(claude(FPS), codex(FPS), claude(DECK));
+    const [a, b] = tabs.map((tab) => tab.id);
+    expect(moveTab(rail, a, tabs[0].group, a)).toBe(rail);
+    expect(moveTab(rail, a, tabs[0].group, b)).toBe(rail);
+    expect(moveTab(rail, b, tabs[0].group, null)).toBe(rail);
+    expect(moveTab(rail, a, 'no such group', null)).toBe(rail);
+    expect(moveGroup(rail, tabs[0].group, tabs[2].group)).toBe(rail);
+    expect(moveGroup(rail, tabs[2].group, null)).toBe(rail);
+  });
+
+  test('groups reorder', () => {
+    const { rail, tabs } = opened(claude(FPS), claude(DECK), claude(ROOT));
+    const [fps, deck, root] = tabs.map((tab) => tab.group);
+    const ids = (next: Rail) => next.groups.map((group) => group.id);
+    expect(ids(moveGroup(rail, root, fps))).toEqual([root, fps, deck]);
+    expect(ids(moveGroup(rail, fps, null))).toEqual([deck, root, fps]);
+    expect(order(moveGroup(rail, root, fps))).toEqual([tabs[2].id, tabs[0].id, tabs[1].id]);
+  });
+});
+
+describe('Collapsed groups summarise status', () => {
+  function summary(...statuses: StatusKind[]) {
+    const { rail, tabs } = opened(...statuses.map(() => claude(FPS)));
+    return groupSummary(rail, tabs[0].group, (id) => statuses[tabs.findIndex((t) => t.id === id)]);
+  }
+
+  test('Waiting tab inside a collapsed group', () => {
+    expect(summary('running', 'waiting', 'failed')).toEqual({ count: 3, status: 'waiting' });
+  });
+
+  test('then failed, then finished, then running', () => {
+    expect(summary('running', 'finished', 'failed').status).toBe('failed');
+    expect(summary('running', 'finished', 'ended').status).toBe('finished');
+    expect(summary('starting', 'running', 'ended').status).toBe('running');
+    expect(summary('starting', 'ended')).toEqual({ count: 2, status: null });
+  });
+});
+
+describe('Tabs can be renamed', () => {
+  test('Rename a tab', () => {
+    const { rail, tabs } = opened(claude(FPS));
+    const renamed = renameTab(rail, tabs[0].id, ' VO casting ');
+    expect(renamed.tabs[0].title).toBe('VO casting');
+    // The same after a save and a load.
+    const reloaded = railFromState(JSON.parse(JSON.stringify(renamed)), ids());
+    expect(reloaded).toEqual(renamed);
+  });
+
+  test('an empty title puts the agent name back', () => {
+    const { rail, tabs } = opened(codex(FPS));
+    const renamed = renameTab(rail, tabs[0].id, 'VO casting');
+    expect(renameTab(renamed, tabs[0].id, '').tabs[0].title).toBe('Codex');
+  });
+
+  test('loading keeps only the fields the page owns', () => {
+    const { rail } = opened(claude(FPS));
+    const saved = {
+      ...rail,
+      tabs: [{ ...rail.tabs[0], sessionId: 'abc', restore: true, process: null }],
+    };
+    expect(railFromState(saved, ids())).toEqual(rail);
+  });
+});
+
+describe('Keyboard switching', () => {
+  test('Next tab', () => {
+    const { rail, tabs } = opened(claude(FPS), claude(DECK), codex(FPS));
+    const [a, deck, b] = tabs.map((tab) => tab.id);
+    // Rail order, not the order the tabs were opened in.
+    expect(order(rail)).toEqual([a, b, deck]);
+    const at = (id: string, step: 1 | -1) => tabAt(setActive(rail, id), step);
+    expect(at(a, 1)).toBe(b);
+    expect(at(b, 1)).toBe(deck);
+    expect(at(deck, 1)).toBe(a);
+    expect(at(a, -1)).toBe(deck);
+  });
+
+  test('there is no next tab in an empty rail', () => {
+    expect(tabAt(emptyRail(), 1)).toBeNull();
+  });
+
+  test('closing the visible tab shows the next one, or else the one before', () => {
+    const { rail, tabs } = opened(claude(FPS), codex(FPS), claude(DECK));
+    const [a, b, c] = tabs.map((tab) => tab.id);
+    expect(closeTab(setActive(rail, b), b).activeTab).toBe(c);
+    expect(closeTab(rail, c).activeTab).toBe(b);
+    expect(closeTab(rail, a).activeTab).toBe(c);
+    expect(closeTab(closeTab(closeTab(rail, a), b), c).activeTab).toBeNull();
+  });
+});
