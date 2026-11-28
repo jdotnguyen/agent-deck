@@ -28,6 +28,8 @@ export interface Scenario {
   usage?: AgentView[];
   options?: AgentOptions[];
   repos?: Repo[];
+  /** Git branches by folder path. */
+  branches?: Record<string, string>;
   /** Initial telemetry by tab id. */
   telemetry?: Record<string, TabTelemetry>;
   /** The project actions by folder, or why they cannot be read. */
@@ -117,6 +119,8 @@ function reply(command: string, args: Record<string, unknown>): unknown {
   switch (command) {
     case 'list_repos':
       return scenario.repos ?? [];
+    case 'git_branches':
+      return scenario.branches ?? {};
     case 'project_actions': {
       const actions = scenario.actions?.[folder] ?? [];
       if (typeof actions === 'string') throw actions;

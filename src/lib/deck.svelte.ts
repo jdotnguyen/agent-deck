@@ -2,6 +2,7 @@
 // call it; the rail model decides what each edit does.
 
 import { tick } from 'svelte';
+import { loadMuted, playChime, saveMuted } from './alerts.ts';
 import * as backend from './backend.ts';
 import { clearCommand } from './hud.ts';
 import * as model from './rail.ts';
@@ -51,6 +52,9 @@ export class Deck {
   rail = $state.raw<Rail>(model.emptyRail());
   sessions = $state<Record<string, Session>>({});
   telemetry = $state<Record<string, TabTelemetry>>({});
+  /** Git branch by normalized folderKey, refreshed only on events. */
+  branches = $state.raw<Record<string, string>>({});
+  muted = $state(loadMuted());
   settings = $state.raw<Settings>({ scrollback: 5_000, lowQuota: 90, clearAt: 75 });
   usage = $state.raw<AgentView[]>([]);
   /** The model each agent's own settings pick. */
@@ -126,6 +130,7 @@ export class Deck {
         this.sessions[tab.id] ??= tab.sleeping ? { ...SLEEPING_SESSION } : { ...NEW_SESSION };
       }
       this.loaded = true;
+      void this.refreshBranches();
       // Let the HUD bar render before measuring the terminal pane for restored sessions.
       await tick();
       if (stopped) return;
@@ -167,9 +172,36 @@ export class Deck {
   edit(next: Rail): void {
     if (next === this.rail) return;
     const shown = this.rail.activeTab;
+    const prevRepos = this.rail.groups.map((g) => g.repo ?? '').join('\n');
+    const nextRepos = next.groups.map((g) => g.repo ?? '').join('\n');
     this.rail = next;
     if (this.loaded) backend.saveState(next).catch(ignored('saving the tabs'));
+    if (nextRepos !== prevRepos) void this.refreshBranches();
     if (next.activeTab !== shown) this.showActive();
+  }
+
+  toggleMuted(): void {
+    this.muted = !this.muted;
+    saveMuted(this.muted);
+  }
+
+  /** Reads `.git/HEAD` for each foldered group (event-driven, zero polling). */
+  async refreshBranches(): Promise<void> {
+    const folders = [
+      ...new Set(this.rail.groups.map((g) => g.repo).filter((r): r is string => Boolean(r))),
+    ];
+    if (folders.length === 0) {
+      this.branches = {};
+      return;
+    }
+    try {
+      const found = await backend.gitBranches(folders);
+      this.branches = Object.fromEntries(
+        Object.entries(found).map(([path, branch]) => [model.folderKey(path), branch]),
+      );
+    } catch {
+      // Non-fatal: leave existing branch pills alone.
+    }
   }
 
   /** Shows a tab and gives its terminal the keyboard, waking it if sleeping. */
@@ -342,8 +374,13 @@ export class Deck {
     const session = this.sessions[tab];
     // A closed tab, or the "starting" of a start that then failed.
     if (!session || session.problem?.kind === 'startFailed') return;
+    const wasMarked = session.marked;
     session.status = status;
     session.marked = marked;
+    if (!this.muted && !wasMarked && marked && (status.kind === 'waiting' || status.kind === 'failed')) {
+      playChime(status.kind);
+    }
+    if (status.kind === 'finished') void this.refreshBranches();
     if (status.kind === 'ended' || status.kind === 'failed') this.terminals.stopped(tab);
   }
 

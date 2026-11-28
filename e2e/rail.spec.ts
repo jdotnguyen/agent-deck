@@ -320,3 +320,21 @@ test('sleep and wake a tab, sleep a group, and close a sleeping tab without conf
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(tabRow(page, 'two')).toHaveCount(0);
 });
+
+test('displays git branch pill on foldered groups and persists alert mute toggle', async ({
+  page,
+}) => {
+  await open(page, {
+    app: threeTabs(),
+    branches: { [FPS]: 'feat/hud', [DECK]: 'main' },
+  });
+  await expect(groupBox(page, 'js-fps').locator('.branch')).toHaveText('feat/hud');
+  await expect(groupBox(page, 'agent-deck').locator('.branch')).toHaveText('main');
+
+  const mute = page.getByRole('button', { name: 'Mute alerts' });
+  await expect(mute).toHaveAttribute('aria-pressed', 'false');
+  await mute.click();
+  const unmute = page.getByRole('button', { name: 'Unmute alerts' });
+  await expect(unmute).toHaveAttribute('aria-pressed', 'true');
+  expect(await page.evaluate(() => localStorage.getItem('agent-deck:muted'))).toBe('1');
+});

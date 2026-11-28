@@ -74,6 +74,9 @@ export const usageAdvice = (agent: Agent, model: string | null) =>
 
 export const listRepos = () => invoke<Repo[]>('list_repos');
 
+export const gitBranches = (folders: string[]) =>
+  invoke<Record<string, string>>('git_branches', { folders });
+
 export const projectActions = (folder: string) =>
   invoke<ProjectAction[]>('project_actions', { folder });
 

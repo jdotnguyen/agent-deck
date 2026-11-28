@@ -187,6 +187,16 @@
     title="New tab (Ctrl+Shift+T)">+ New tab</button
   >
   <button type="button" onclick={newGroup}>New group</button>
+  <button
+    type="button"
+    aria-label={deck.muted ? 'Unmute alerts' : 'Mute alerts'}
+    aria-pressed={deck.muted}
+    title={deck.muted ? 'Unmute alert chime' : 'Mute alert chime'}
+    onclick={() => {
+      deck.toggleMuted();
+      deck.terminals.focus();
+    }}>{deck.muted ? '🔇' : '🔔'}</button
+  >
   <button type="button" aria-label="Hide the tab rail" title="Hide the tab rail" onclick={hide}
     >«</button
   >
@@ -207,6 +217,7 @@
   {#each deck.rail.groups as group (group.id)}
     {@const summary = model.groupSummary(deck.rail, group.id, (id) => deck.status(id).kind)}
     {@const tabs = model.tabsIn(deck.rail, group.id)}
+    {@const branch = group.repo ? (deck.branches[model.folderKey(group.repo)] ?? null) : null}
     <div
       class="group"
       class:insert-before={insertsGroup(group.id)}
@@ -242,6 +253,9 @@
           >
             <span class="chevron" aria-hidden="true">{group.collapsed ? '▸' : '▾'}</span>
             <span class="name">{group.name}</span>
+            {#if branch}
+              <span class="branch" title="Git branch: {branch}">{branch}</span>
+            {/if}
             {#if group.collapsed}
               <span class="count" title="Tabs in this group">{summary.count}</span>
               {#if summary.status}<StatusMark status={summary.status} />{/if}
@@ -421,6 +435,19 @@
     background: #2b323d;
     color: #d8dee6;
     font-size: 11px;
+  }
+
+  .branch {
+    max-width: 72px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    padding: 0 5px;
+    border-radius: 8px;
+    background: #232a34;
+    color: #8b95a3;
+    font-size: 10px;
+    font-weight: 500;
   }
 
   .action {

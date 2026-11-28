@@ -1,6 +1,7 @@
 //! The repos and project actions the picker offers, carried over from the
 //! launcher. Both are only read.
 
+use std::collections::HashMap;
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -76,6 +77,35 @@ pub fn actions_in(file: &Path, folder: &Path) -> io::Result<Vec<Action>> {
         .collect())
 }
 
+/// Reads the current git branch (or 7-char detached SHA) directly from
+/// `.git/HEAD` without spawning `git.exe`. Handles worktree `.git` pointer files.
+pub fn git_branch(folder: &Path) -> Option<String> {
+    let dot_git = folder.join(".git");
+    let head_file = if dot_git.is_dir() {
+        dot_git.join("HEAD")
+    } else if dot_git.is_file() {
+        let content = std::fs::read_to_string(&dot_git).ok()?;
+        let raw = content.lines().next()?.trim().strip_prefix("gitdir:")?.trim();
+        let target = Path::new(raw);
+        let dir = if target.is_absolute() { target.to_owned() } else { folder.join(target) };
+        dir.join("HEAD")
+    } else {
+        return None;
+    };
+    let head = std::fs::read_to_string(head_file).ok()?;
+    let line = head.lines().next()?.trim();
+    if let Some(branch) = line.strip_prefix("ref: refs/heads/") {
+        return (!branch.is_empty()).then(|| branch.to_owned());
+    }
+    if let Some(reference) = line.strip_prefix("ref: ") {
+        return (!reference.is_empty()).then(|| reference.to_owned());
+    }
+    if line.len() >= 7 && line.chars().all(|c| c.is_ascii_hexdigit()) {
+        return Some(line[..7].to_owned());
+    }
+    None
+}
+
 // ---------------------------------------------------------------- app commands
 
 // Both read the disk, so they run off the main thread.
@@ -83,6 +113,17 @@ pub fn actions_in(file: &Path, folder: &Path) -> io::Result<Vec<Action>> {
 #[tauri::command(async)]
 pub fn list_repos() -> Vec<Repo> {
     repos_under(&state::saved_settings().root)
+}
+
+#[tauri::command(async)]
+pub fn git_branches(folders: Vec<PathBuf>) -> HashMap<String, String> {
+    let mut out = HashMap::new();
+    for folder in folders {
+        if let Some(branch) = git_branch(&folder) {
+            out.insert(folder.display().to_string(), branch);
+        }
+    }
+    out
 }
 
 #[tauri::command(async)]
@@ -157,5 +198,38 @@ mod tests {
 
         std::fs::write(&file, "{ not json").unwrap();
         assert!(actions_in(&file, folder).is_err());
+    }
+
+    #[test]
+    fn reads_git_branch_from_repo_worktree_and_detached_head() {
+        let dir = TempDir::new("branch");
+
+        // Normal repo
+        let normal = dir.0.join("normal");
+        std::fs::create_dir_all(normal.join(".git")).unwrap();
+        std::fs::write(normal.join(".git").join("HEAD"), "ref: refs/heads/feat/hud\n").unwrap();
+        assert_eq!(git_branch(&normal).as_deref(), Some("feat/hud"));
+
+        // Worktree (.git file pointing to external gitdir)
+        let wt_gitdir = dir.0.join("wt-meta");
+        let wt = dir.0.join("wt");
+        std::fs::create_dir_all(&wt_gitdir).unwrap();
+        std::fs::create_dir_all(&wt).unwrap();
+        std::fs::write(wt_gitdir.join("HEAD"), "ref: refs/heads/main\n").unwrap();
+        std::fs::write(wt.join(".git"), format!("gitdir: {}\n", wt_gitdir.display())).unwrap();
+        assert_eq!(git_branch(&wt).as_deref(), Some("main"));
+
+        // Detached HEAD
+        std::fs::write(
+            normal.join(".git").join("HEAD"),
+            "0123456789abcdef0123456789abcdef01234567\n",
+        )
+        .unwrap();
+        assert_eq!(git_branch(&normal).as_deref(), Some("0123456"));
+
+        // Plain non-git folder
+        let plain = dir.0.join("plain");
+        std::fs::create_dir_all(&plain).unwrap();
+        assert_eq!(git_branch(&plain), None);
     }
 }

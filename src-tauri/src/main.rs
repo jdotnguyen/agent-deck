@@ -54,6 +54,7 @@ fn main() {
             agents::agent_options,
             agents::last_conversation,
             repos::list_repos,
+            repos::git_branches,
             repos::project_actions,
         ])
         .on_window_event(|window, event| {

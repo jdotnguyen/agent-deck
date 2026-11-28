@@ -47,7 +47,12 @@
   }
 </script>
 
-<svelte:window onkeydowncapture={shortcut} ondragover={noFiles} ondrop={noFiles} />
+<svelte:window
+  onkeydowncapture={shortcut}
+  ondragover={noFiles}
+  ondrop={noFiles}
+  onfocus={() => void deck.refreshBranches()}
+/>
 
 <div class="app" class:narrow={railHidden}>
   <nav class="rail" aria-label="Tabs">
