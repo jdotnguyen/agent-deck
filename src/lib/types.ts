@@ -76,6 +76,8 @@ export interface Snippet {
 export interface Settings {
   /** Scrollback lines kept per tab. */
   scrollback: number;
+  /** Terminal font size in pixels. */
+  fontSize?: number;
   /** Use, in percent, from which a limit counts as nearly used up. */
   lowQuota: number;
   /** Context fill, in percent, from which the HUD recommends clearing. */

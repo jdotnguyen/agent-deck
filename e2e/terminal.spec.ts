@@ -195,3 +195,41 @@ test('typing, Ctrl+C, copying and pasting reach the program as in a console', as
   await page.keyboard.press('Control+c');
   await expect.poll(async () => (await typed()).at(-1)).toEqual(['one', '\x03']);
 });
+
+test('Ctrl+F searches scrollback, Ctrl+=/0 zooms font size, and Copy output copies buffer', async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await open(page, { app: threeTabs() });
+  await print(page, 'one', 'error: missing token\r\nbuild succeeded\r\n');
+  await expect.poll(() => text(page)).toContain('build succeeded');
+
+  // Ctrl+F opens search bar, finds matching text, and Escape closes it.
+  await page.keyboard.press('Control+f');
+  const find = page.getByRole('textbox', { name: 'Find text' });
+  await expect(find).toBeFocused();
+  await find.fill('missing token');
+  await expect(find).not.toHaveClass(/miss/);
+  await find.fill('definitely-not-here');
+  await expect(find).toHaveClass(/miss/);
+  await page.keyboard.press('Escape');
+  await expect(find).toHaveCount(0);
+
+  // Ctrl+= zooms in (14 -> 15) and Ctrl+0 resets to 14.
+  await page.keyboard.press('Control+=');
+  await expect
+    .poll(async () => (await calls(page, 'settings_save')).at(-1))
+    .toMatchObject({ settings: { fontSize: 15 } });
+  await page.keyboard.press('Control+0');
+  await expect
+    .poll(async () => (await calls(page, 'settings_save')).at(-1))
+    .toMatchObject({ settings: { fontSize: 14 } });
+
+  // Copy output from tab context menu copies the buffer to clipboard.
+  await tabRow(page, 'one').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Copy output' }).click();
+  await expect
+    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+    .toContain('build succeeded');
+});

@@ -310,6 +310,8 @@ pub struct Settings {
     pub snippets: Vec<Snippet>,
     /// Scrollback lines kept per tab.
     pub scrollback: u32,
+    /// Terminal font size in pixels.
+    pub font_size: u16,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -360,6 +362,7 @@ impl Default for Settings {
             clear_at: 75,
             snippets: vec![Snippet { label: "/compact".into(), command: "/compact".into() }],
             scrollback: 5_000,
+            font_size: 14,
         }
     }
 }
@@ -387,12 +390,14 @@ pub fn saved_settings() -> Settings {
 pub fn update_settings_file(
     path: &Path,
     scrollback: u32,
+    font_size: u16,
     low_quota: u8,
     clear_at: u8,
     snippets: Vec<Snippet>,
 ) -> io::Result<Settings> {
     let mut current = load::<Settings>(path)?;
     current.scrollback = scrollback.clamp(500, 50_000);
+    current.font_size = font_size.clamp(9, 28);
     current.low_quota = low_quota.clamp(10, 100);
     current.clear_at = clear_at.clamp(10, 100);
     current.snippets = snippets
@@ -1284,6 +1289,7 @@ mod tests {
         let updated = update_settings_file(
             &file,
             100,
+            40,
             150,
             5,
             vec![
@@ -1296,6 +1302,7 @@ mod tests {
         assert_eq!(updated.root, PathBuf::from(r"D:\custom-root"));
         assert_eq!(updated.flags.claude, vec!["--custom"]);
         assert_eq!(updated.scrollback, 500);
+        assert_eq!(updated.font_size, 28);
         assert_eq!(updated.low_quota, 100);
         assert_eq!(updated.clear_at, 10);
         assert_eq!(updated.snippets, vec![Snippet { label: "/plan".into(), command: "/plan".into() }]);

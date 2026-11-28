@@ -183,7 +183,7 @@ fn start_usage<R: Runtime>(app: &AppHandle<R>, hidden: bool) {
     let limits = usage::Usage::new(state::usage_file(), clis, move |view| {
         let _ = handle.emit("usage-changed", view);
     });
-    if !hidden {
+    if !hidden && std::env::var_os("AGENT_DECK_NO_USAGE").is_none() {
         limits.start();
     }
     app.manage(limits);

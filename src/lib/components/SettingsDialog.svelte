@@ -10,6 +10,7 @@
   let clearAt = $state(untrack(() => deck.settings.clearAt ?? DEFAULT_CLEAR_AT));
   let lowQuota = $state(untrack(() => deck.settings.lowQuota));
   let scrollback = $state(untrack(() => deck.settings.scrollback));
+  let fontSize = $state(untrack(() => deck.settings.fontSize ?? 14));
   let snippets = $state<Snippet[]>(
     untrack(() => (deck.settings.snippets ?? DEFAULT_SNIPPETS).map((s) => ({ ...s }))),
   );
@@ -35,6 +36,7 @@
         .filter((s) => s.label && s.command);
       await deck.updateSettings({
         scrollback: Math.max(500, Math.min(50_000, Math.round(Number(scrollback) || 5_000))),
+        fontSize: Math.max(9, Math.min(28, Math.round(Number(fontSize) || 14))),
         lowQuota: Math.max(10, Math.min(100, Math.round(Number(lowQuota) || 90))),
         clearAt: Math.max(10, Math.min(100, Math.round(Number(clearAt) || DEFAULT_CLEAR_AT))),
         snippets: cleaned,
@@ -70,6 +72,11 @@
         step="500"
         bind:value={scrollback}
       />
+    </div>
+
+    <div class="field">
+      <label for="set-font-size">Terminal font size (px)</label>
+      <input id="set-font-size" type="number" min="9" max="28" bind:value={fontSize} />
     </div>
 
     <fieldset class="snippets">

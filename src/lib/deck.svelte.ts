@@ -125,6 +125,7 @@ export class Deck {
       if (stopped) return;
       this.settings = app.settings;
       this.terminals.scrollback = app.settings.scrollback;
+      this.terminals.fontSize = app.settings.fontSize ?? 14;
       this.rail = model.railFromState(app.state, () => crypto.randomUUID());
       for (const tab of this.rail.tabs) {
         this.sessions[tab.id] ??= tab.sleeping ? { ...SLEEPING_SESSION } : { ...NEW_SESSION };
@@ -190,7 +191,25 @@ export class Deck {
     const saved = await backend.saveSettings(next);
     this.settings = saved;
     this.terminals.setScrollback(saved.scrollback);
+    if (saved.fontSize != null) this.terminals.setFontSize(saved.fontSize);
     return saved;
+  }
+
+  /** Adjusts terminal font size by `delta` (or resets to 14 when 0) and persists it. */
+  zoom(delta: number): void {
+    const current = this.settings.fontSize ?? 14;
+    const nextSize = delta === 0 ? 14 : Math.max(9, Math.min(28, current + delta));
+    if (nextSize === current) return;
+    void this.updateSettings({ ...this.settings, fontSize: nextSize }).catch(
+      ignored('saving the font size'),
+    );
+  }
+
+  /** Copies `id`'s terminal buffer to the clipboard. */
+  copyOutput(id: string): void {
+    const text = this.terminals.readBuffer(id);
+    if (text) void navigator.clipboard.writeText(text).catch(() => {});
+    this.terminals.focus();
   }
 
   /** Reads `.git/HEAD` for each foldered group (event-driven, zero polling). */

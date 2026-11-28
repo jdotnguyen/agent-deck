@@ -16,6 +16,7 @@
   let railHidden = $state(false);
   let paletteOpen = $state(false);
   let settingsOpen = $state(false);
+  let searchOpen = $state(false);
   const urgent = $derived(mostUrgent(deck.rail.tabs.map((tab) => deck.status(tab.id).kind)));
 
   onMount(() => deck.boot());
@@ -30,6 +31,13 @@
     if (key === 'tab') action = () => deck.cycle(event.shiftKey ? -1 : 1);
     else if (!event.shiftKey && key === 'k') action = () => (paletteOpen = true);
     else if (!event.shiftKey && key === ',') action = () => (settingsOpen = true);
+    else if (!event.shiftKey && key === 'f') {
+      action = () => {
+        if (deck.rail.activeTab !== null) searchOpen = true;
+      };
+    } else if (!event.shiftKey && (key === '=' || key === '+')) action = () => deck.zoom(1);
+    else if (!event.shiftKey && key === '-') action = () => deck.zoom(-1);
+    else if (!event.shiftKey && key === '0') action = () => deck.zoom(0);
     else if (event.shiftKey && key === 't') action = () => deck.openPicker();
     else if (event.shiftKey && key === 'w') {
       action = () => {
@@ -84,7 +92,14 @@
     {/if}
   </nav>
   <main class="stage">
-    <TerminalPane {deck} />
+    <TerminalPane
+      {deck}
+      {searchOpen}
+      closeSearch={() => {
+        searchOpen = false;
+        deck.terminals.focus();
+      }}
+    />
   </main>
 </div>
 

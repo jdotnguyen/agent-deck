@@ -72,10 +72,16 @@ pub struct Loaded {
 #[serde(rename_all = "camelCase")]
 pub struct PageSettings {
     pub scrollback: u32,
+    #[serde(default = "default_font_size")]
+    pub font_size: u16,
     pub low_quota: u8,
     pub clear_at: u8,
     #[serde(default)]
     pub snippets: Vec<state::Snippet>,
+}
+
+fn default_font_size() -> u16 {
+    14
 }
 
 impl Sessions {
@@ -97,6 +103,7 @@ impl Sessions {
         let settings = state::saved_settings();
         let page_settings = PageSettings {
             scrollback: settings.scrollback,
+            font_size: settings.font_size,
             low_quota: settings.low_quota,
             clear_at: settings.clear_at,
             snippets: settings.snippets.clone(),
@@ -147,6 +154,7 @@ impl Sessions {
         let saved = state::update_settings_file(
             &file,
             next.scrollback,
+            next.font_size,
             next.low_quota,
             next.clear_at,
             next.snippets,
@@ -154,6 +162,7 @@ impl Sessions {
         .map_err(|error| format!("{}: {error}", file.display()))?;
         let page = PageSettings {
             scrollback: saved.scrollback,
+            font_size: saved.font_size,
             low_quota: saved.low_quota,
             clear_at: saved.clear_at,
             snippets: saved.snippets,

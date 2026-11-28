@@ -5,6 +5,7 @@
 // is attached to the page only when first shown.
 
 import { FitAddon } from '@xterm/addon-fit';
+import { SearchAddon } from '@xterm/addon-search';
 import { WebglAddon } from '@xterm/addon-webgl';
 import { Terminal } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
@@ -16,6 +17,7 @@ const FALLBACK_SIZE: Size = { cols: 80, rows: 24 };
 interface View {
   terminal: Terminal;
   fit: FitAddon;
+  search: SearchAddon;
   element: HTMLDivElement;
   webgl: WebglAddon | null;
   /** Counts the session's starts, to drop an earlier program's output. */
@@ -33,12 +35,53 @@ export interface TerminalHandlers {
 
 export class Terminals {
   scrollback = 5_000;
+  fontSize = 14;
 
   setScrollback(lines: number): void {
     this.scrollback = lines;
     for (const view of this.views.values()) {
       view.terminal.options.scrollback = lines;
     }
+  }
+
+  setFontSize(size: number): void {
+    this.fontSize = size;
+    for (const view of this.views.values()) {
+      view.terminal.options.fontSize = size;
+    }
+    this.fit();
+  }
+
+  findNext(query: string, caseSensitive = false): boolean {
+    if (!query || this.visible === null) return false;
+    return this.views.get(this.visible)?.search.findNext(query, { caseSensitive }) ?? false;
+  }
+
+  findPrevious(query: string, caseSensitive = false): boolean {
+    if (!query || this.visible === null) return false;
+    return this.views.get(this.visible)?.search.findPrevious(query, { caseSensitive }) ?? false;
+  }
+
+  clearSearch(): void {
+    if (this.visible === null) return;
+    this.views.get(this.visible)?.search.clearDecorations();
+  }
+
+  /** Reads the full text currently in `tab`'s active terminal buffer. */
+  readBuffer(tab: string): string {
+    const view = this.views.get(tab);
+    if (!view) return '';
+    const buf = view.terminal.buffer.active;
+    const lines: string[] = [];
+    for (let i = 0; i < buf.length; i++) {
+      const line = buf.getLine(i);
+      if (!line) continue;
+      const text = line.translateToString(true);
+      if (line.isWrapped && lines.length > 0) lines[lines.length - 1] += text;
+      else lines.push(text);
+    }
+    while (lines.length > 0 && lines[lines.length - 1] === '') lines.pop();
+    return lines.join('\n');
   }
   private views = new Map<string, View>();
   private pane: HTMLElement | null = null;
@@ -142,14 +185,16 @@ export class Terminals {
     const terminal = new Terminal({
       scrollback: this.scrollback,
       fontFamily: "'Cascadia Mono', Consolas, monospace",
-      fontSize: 14,
+      fontSize: this.fontSize,
       cursorBlink: true,
       theme: { background: '#0f1216', foreground: '#d8dee6' },
       // Windows 11's console, whose line wrapping xterm has to allow for.
       windowsPty: { backend: 'conpty', buildNumber: 22000 },
     });
     const fit = new FitAddon();
+    const search = new SearchAddon();
     terminal.loadAddon(fit);
+    terminal.loadAddon(search);
     terminal.onData((data) => this.handlers.input(tab, data));
     // Old-style mouse reports. Bytes above 127 cannot be sent as text.
     terminal.onBinary((data) => {
@@ -157,7 +202,7 @@ export class Terminals {
     });
     terminal.attachCustomKeyEventHandler((event) => clipboardKey(terminal, event));
 
-    const view: View = { terminal, fit, element, webgl: null, run: 0, told: null };
+    const view: View = { terminal, fit, search, element, webgl: null, run: 0, told: null };
     this.views.set(tab, view);
     return view;
   }

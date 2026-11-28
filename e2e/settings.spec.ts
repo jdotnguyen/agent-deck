@@ -34,10 +34,11 @@ test('opens via Ctrl+, cancels without saving, and saves thresholds & snippets l
   await expect(modal(page)).toHaveCount(0);
   expect(await calls(page, 'settings_save')).toEqual([]);
 
-  // Open via rail Settings button, set clearAt to 60%, add /plan snippet, and Save.
+  // Open via rail Settings button, set clearAt to 60%, fontSize to 16, add /plan snippet, and Save.
   await page.getByRole('button', { name: 'Settings' }).click();
   await expect(modal(page)).toBeVisible();
   await modal(page).getByLabel('Clear context cue (%)').fill('60');
+  await modal(page).getByLabel('Terminal font size (px)').fill('16');
   await modal(page).getByRole('button', { name: '+ Add snippet' }).click();
   await modal(page).getByLabel('Snippet label 2').fill('/plan');
   await modal(page).getByLabel('Snippet command 2').fill('/plan');
@@ -47,6 +48,7 @@ test('opens via Ctrl+, cancels without saving, and saves thresholds & snippets l
   expect((await calls(page, 'settings_save')).at(-1)).toEqual({
     settings: {
       scrollback: 5_000,
+      fontSize: 16,
       lowQuota: 90,
       clearAt: 60,
       snippets: [

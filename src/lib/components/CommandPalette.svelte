@@ -75,6 +75,16 @@
     });
 
     const active = deck.rail.tabs.find((t) => t.id === deck.rail.activeTab);
+    if (active && !active.sleeping) {
+      items.push({
+        id: 'action:copy-output',
+        kind: 'action',
+        label: 'Copy terminal output',
+        detail: active.title,
+        keywords: 'clipboard buffer transcript',
+        run: () => deck.copyOutput(active.id),
+      });
+    }
     if (active && clearCommand(active.agent) && deck.running(active.id)) {
       items.push({
         id: 'action:clear-tab',

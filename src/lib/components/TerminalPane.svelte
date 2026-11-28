@@ -3,8 +3,13 @@
   import type { Deck } from '../deck.svelte.ts';
   import Banner from './Banner.svelte';
   import SessionHud from './SessionHud.svelte';
+  import TerminalSearch from './TerminalSearch.svelte';
 
-  let { deck }: { deck: Deck } = $props();
+  let {
+    deck,
+    searchOpen,
+    closeSearch,
+  }: { deck: Deck; searchOpen: boolean; closeSearch: () => void } = $props();
 
   let views: HTMLDivElement;
 
@@ -18,7 +23,11 @@
 
 <div class="pane">
   <SessionHud {deck} />
-  <div class="views" bind:this={views}></div>
+  <div class="views" bind:this={views}>
+    {#if searchOpen && activeTab && !activeTab.sleeping}
+      <TerminalSearch {deck} close={closeSearch} />
+    {/if}
+  </div>
   {#if deck.rail.activeTab === null}
     <p class="empty">No tabs open.</p>
   {:else if activeTab?.sleeping}

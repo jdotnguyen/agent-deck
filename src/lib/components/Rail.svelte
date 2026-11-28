@@ -80,7 +80,12 @@
       const sleepItem = tab?.sleeping
         ? { label: 'Wake', run: () => deck.wakeTab(id, true) }
         : { label: 'Sleep', run: () => deck.sleepTab(id) };
-      return [sleepItem, rename, { label: 'Close tab', run: () => deck.requestClose(id) }];
+      return [
+        sleepItem,
+        ...(!tab?.sleeping ? [{ label: 'Copy output', run: () => deck.copyOutput(id) }] : []),
+        rename,
+        { label: 'Close tab', run: () => deck.requestClose(id) },
+      ];
     }
     const group = deck.rail.groups.find((candidate) => candidate.id === id);
     const folderItems =
