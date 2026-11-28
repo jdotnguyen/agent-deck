@@ -42,6 +42,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             sessions::app_load,
             sessions::state_save,
+            sessions::settings_save,
             sessions::session_start,
             sessions::tab_telemetry,
             pty::terminal_write,

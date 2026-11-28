@@ -12,7 +12,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::ipc::{Channel, InvokeResponseBody};
 
 use crate::agents::{self, AgentHomes, LaunchContext, Started};
@@ -39,6 +39,7 @@ struct Shared {
 
 struct Inner {
     state: State,
+    page_settings: PageSettings,
     /// Why the saved state could not be read. Nothing is saved then, so the
     /// file is never written over.
     load_error: Option<String>,
@@ -67,12 +68,13 @@ pub struct Loaded {
 }
 
 /// The settings the page uses.
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PageSettings {
     pub scrollback: u32,
     pub low_quota: u8,
     pub clear_at: u8,
+    #[serde(default)]
     pub snippets: Vec<state::Snippet>,
 }
 
@@ -92,16 +94,24 @@ impl Sessions {
             _ => None,
         };
         let hook = agents::hook_exe().unwrap_or_else(|| PathBuf::from(agents::HOOK_EXE));
+        let settings = state::saved_settings();
+        let page_settings = PageSettings {
+            scrollback: settings.scrollback,
+            low_quota: settings.low_quota,
+            clear_at: settings.clear_at,
+            snippets: settings.snippets.clone(),
+        };
         Sessions(Arc::new(Shared {
             inner: Mutex::new(Inner {
                 state,
+                page_settings,
                 load_error,
                 closing: false,
                 starts: HashMap::new(),
                 next_start: 0,
             }),
             saver,
-            settings: state::saved_settings(),
+            settings,
             hook,
             claude_settings: crate::hooks::claude_settings_file(&data_dir),
             homes: AgentHomes::of_user(),
@@ -127,13 +137,29 @@ impl Sessions {
         Ok(Loaded {
             state: plan.state,
             starts,
-            settings: PageSettings {
-                scrollback: self.0.settings.scrollback,
-                low_quota: self.0.settings.low_quota,
-                clear_at: self.0.settings.clear_at,
-                snippets: self.0.settings.snippets.clone(),
-            },
+            settings: inner.page_settings.clone(),
         })
+    }
+
+    /// Saves updated UI settings to `settings.json` and updates the cached copy.
+    pub fn save_settings(&self, next: PageSettings) -> Result<PageSettings, String> {
+        let file = state::settings_file().ok_or_else(|| "APPDATA is not set".to_owned())?;
+        let saved = state::update_settings_file(
+            &file,
+            next.scrollback,
+            next.low_quota,
+            next.clear_at,
+            next.snippets,
+        )
+        .map_err(|error| format!("{}: {error}", file.display()))?;
+        let page = PageSettings {
+            scrollback: saved.scrollback,
+            low_quota: saved.low_quota,
+            clear_at: saved.clear_at,
+            snippets: saved.snippets,
+        };
+        self.lock().page_settings = page.clone();
+        Ok(page)
     }
 
     /// The page's rail changed.
@@ -356,6 +382,14 @@ pub fn app_load(sessions: tauri::State<'_, Sessions>) -> Result<Loaded, String> 
 #[tauri::command]
 pub fn state_save(sessions: tauri::State<'_, Sessions>, state: State) {
     sessions.save_rail(state);
+}
+
+#[tauri::command]
+pub fn settings_save(
+    sessions: tauri::State<'_, Sessions>,
+    settings: PageSettings,
+) -> Result<PageSettings, String> {
+    sessions.save_settings(settings)
 }
 
 #[tauri::command(async)]

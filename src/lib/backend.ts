@@ -14,6 +14,7 @@ import type {
   ProjectAction,
   Rail,
   Repo,
+  Settings,
   Size,
   StatusUpdate,
   Tab,
@@ -24,6 +25,9 @@ import type {
 export const appLoad = () => invoke<LoadedApp>('app_load');
 
 export const saveState = (state: Rail) => invoke<void>('state_save', { state });
+
+export const saveSettings = (settings: Settings) =>
+  invoke<Settings>('settings_save', { settings });
 
 /** Which conversation a session starts with. */
 export interface Conversing {

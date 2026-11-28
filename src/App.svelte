@@ -4,6 +4,7 @@
   import Dialog from './lib/components/Dialog.svelte';
   import Picker from './lib/components/Picker.svelte';
   import Rail from './lib/components/Rail.svelte';
+  import SettingsDialog from './lib/components/SettingsDialog.svelte';
   import StatusMark from './lib/components/StatusMark.svelte';
   import TerminalPane from './lib/components/TerminalPane.svelte';
   import UsageStrip from './lib/components/UsageStrip.svelte';
@@ -14,6 +15,7 @@
 
   let railHidden = $state(false);
   let paletteOpen = $state(false);
+  let settingsOpen = $state(false);
   const urgent = $derived(mostUrgent(deck.rail.tabs.map((tab) => deck.status(tab.id).kind)));
 
   onMount(() => deck.boot());
@@ -22,11 +24,12 @@
   function shortcut(event: KeyboardEvent) {
     if (!event.ctrlKey || event.altKey || event.metaKey) return;
     // A dialog has the keyboard to itself.
-    if (deck.question || deck.picker || paletteOpen) return;
+    if (deck.question || deck.picker || paletteOpen || settingsOpen) return;
     const key = event.key.toLowerCase();
     let action: () => void;
     if (key === 'tab') action = () => deck.cycle(event.shiftKey ? -1 : 1);
     else if (!event.shiftKey && key === 'k') action = () => (paletteOpen = true);
+    else if (!event.shiftKey && key === ',') action = () => (settingsOpen = true);
     else if (event.shiftKey && key === 't') action = () => deck.openPicker();
     else if (event.shiftKey && key === 'w') {
       action = () => {
@@ -75,6 +78,7 @@
           railHidden = true;
           deck.terminals.focus();
         }}
+        openSettings={() => (settingsOpen = true)}
       />
       <UsageStrip {deck} />
     {/if}
@@ -109,8 +113,19 @@
       railHidden = !railHidden;
       deck.terminals.focus();
     }}
+    openSettings={() => (settingsOpen = true)}
     close={() => {
       paletteOpen = false;
+      deck.terminals.focus();
+    }}
+  />
+{/if}
+
+{#if settingsOpen}
+  <SettingsDialog
+    {deck}
+    close={() => {
+      settingsOpen = false;
       deck.terminals.focus();
     }}
   />

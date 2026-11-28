@@ -382,6 +382,32 @@ pub fn saved_settings() -> Settings {
     settings_file().and_then(|file| load::<Settings>(&file).ok()).unwrap_or_default()
 }
 
+/// Updates the UI-editable settings in `path` atomically, preserving fields
+/// edited only in JSON (`root`, `actions_file`, `flags`, `programs`).
+pub fn update_settings_file(
+    path: &Path,
+    scrollback: u32,
+    low_quota: u8,
+    clear_at: u8,
+    snippets: Vec<Snippet>,
+) -> io::Result<Settings> {
+    let mut current = load::<Settings>(path)?;
+    current.scrollback = scrollback.clamp(500, 50_000);
+    current.low_quota = low_quota.clamp(10, 100);
+    current.clear_at = clear_at.clamp(10, 100);
+    current.snippets = snippets
+        .into_iter()
+        .filter_map(|s| {
+            let label = s.label.trim().to_owned();
+            let command = s.command.trim().to_owned();
+            (!label.is_empty() && !command.is_empty()).then_some(Snippet { label, command })
+        })
+        .collect();
+    let bytes = serde_json::to_vec_pretty(&current).map_err(io::Error::other)?;
+    atomic_write(path, &bytes)?;
+    Ok(current)
+}
+
 // ---------------------------------------------------------------- files
 
 /// Reads one of the app's JSON files. A missing file gives the default.
@@ -1244,5 +1270,37 @@ mod tests {
         assert_eq!(plan.state.active_tab.as_deref(), Some("a"));
         assert_eq!(plan.starts.len(), 1);
         assert_eq!(plan.starts[0].tab, "a");
+    }
+
+    #[test]
+    fn update_settings_file_preserves_other_fields_and_clamps() {
+        let dir = TempDir::new("update-settings");
+        let file = dir.0.join("settings.json");
+        let mut initial = Settings::default();
+        initial.root = PathBuf::from(r"D:\custom-root");
+        initial.flags.claude = vec!["--custom".into()];
+        atomic_write(&file, &serde_json::to_vec_pretty(&initial).unwrap()).unwrap();
+
+        let updated = update_settings_file(
+            &file,
+            100,
+            150,
+            5,
+            vec![
+                Snippet { label: " /plan ".into(), command: " /plan ".into() },
+                Snippet { label: "   ".into(), command: "/empty".into() },
+            ],
+        )
+        .unwrap();
+
+        assert_eq!(updated.root, PathBuf::from(r"D:\custom-root"));
+        assert_eq!(updated.flags.claude, vec!["--custom"]);
+        assert_eq!(updated.scrollback, 500);
+        assert_eq!(updated.low_quota, 100);
+        assert_eq!(updated.clear_at, 10);
+        assert_eq!(updated.snippets, vec![Snippet { label: "/plan".into(), command: "/plan".into() }]);
+
+        let reloaded = load::<Settings>(&file).unwrap();
+        assert_eq!(reloaded, updated);
     }
 }

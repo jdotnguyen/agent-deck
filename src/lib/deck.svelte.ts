@@ -185,6 +185,14 @@ export class Deck {
     saveMuted(this.muted);
   }
 
+  /** Persists updated UI settings and applies them live. */
+  async updateSettings(next: Settings): Promise<Settings> {
+    const saved = await backend.saveSettings(next);
+    this.settings = saved;
+    this.terminals.setScrollback(saved.scrollback);
+    return saved;
+  }
+
   /** Reads `.git/HEAD` for each foldered group (event-driven, zero polling). */
   async refreshBranches(): Promise<void> {
     const folders = [

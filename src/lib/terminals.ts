@@ -33,6 +33,13 @@ export interface TerminalHandlers {
 
 export class Terminals {
   scrollback = 5_000;
+
+  setScrollback(lines: number): void {
+    this.scrollback = lines;
+    for (const view of this.views.values()) {
+      view.terminal.options.scrollback = lines;
+    }
+  }
   private views = new Map<string, View>();
   private pane: HTMLElement | null = null;
   private visible: string | null = null;

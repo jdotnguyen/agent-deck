@@ -141,6 +141,8 @@ function reply(command: string, args: Record<string, unknown>): unknown {
       return scenario.options ?? [];
     case 'app_load':
       return scenario.app;
+    case 'settings_save':
+      return args.settings;
     case 'tab_telemetry':
       return scenario.telemetry?.[args.tab as string] ?? null;
     case 'state_save':

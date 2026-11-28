@@ -8,7 +8,11 @@
   import StatusMark from './StatusMark.svelte';
   import TabRow from './TabRow.svelte';
 
-  let { deck, hide }: { deck: Deck; hide: () => void } = $props();
+  let {
+    deck,
+    hide,
+    openSettings,
+  }: { deck: Deck; hide: () => void; openSettings: () => void } = $props();
 
   interface Subject {
     kind: 'tab' | 'group';
@@ -189,6 +193,7 @@
   <button type="button" onclick={newGroup}>New group</button>
   <button
     type="button"
+    class="icon"
     aria-label={deck.muted ? 'Unmute alerts' : 'Mute alerts'}
     aria-pressed={deck.muted}
     title={deck.muted ? 'Unmute alert chime' : 'Mute alert chime'}
@@ -197,8 +202,19 @@
       deck.terminals.focus();
     }}>{deck.muted ? '🔇' : '🔔'}</button
   >
-  <button type="button" aria-label="Hide the tab rail" title="Hide the tab rail" onclick={hide}
-    >«</button
+  <button
+    type="button"
+    class="icon"
+    aria-label="Settings"
+    title="Settings (Ctrl+,)"
+    onclick={openSettings}>⚙</button
+  >
+  <button
+    type="button"
+    class="icon"
+    aria-label="Hide the tab rail"
+    title="Hide the tab rail"
+    onclick={hide}>«</button
   >
 </div>
 
@@ -327,18 +343,24 @@
 <style>
   .head {
     display: flex;
-    gap: 4px;
-    padding: 8px;
+    gap: 3px;
+    padding: 8px 6px;
   }
 
   .head button {
-    padding: 4px 8px;
+    padding: 4px 6px;
     border: 1px solid #333a45;
     border-radius: 4px;
     background: #1d222a;
     color: inherit;
     font: inherit;
+    font-size: 12px;
     white-space: nowrap;
+  }
+
+  .head .icon {
+    flex: none;
+    padding: 4px 5px;
   }
 
   .head button:hover {
@@ -347,6 +369,7 @@
 
   .head .new-tab {
     flex: 1;
+    min-width: 0;
   }
 
   .error {

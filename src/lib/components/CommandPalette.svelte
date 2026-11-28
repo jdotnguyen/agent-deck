@@ -9,8 +9,9 @@
   let {
     deck,
     toggleRail,
+    openSettings,
     close,
-  }: { deck: Deck; toggleRail: () => void; close: () => void } = $props();
+  }: { deck: Deck; toggleRail: () => void; openSettings: () => void; close: () => void } = $props();
 
   let query = $state('');
   let selected = $state(0);
@@ -92,6 +93,15 @@
       detail: 'Show or hide the left sidebar',
       keywords: 'sidebar hide show',
       run: () => toggleRail(),
+    });
+
+    items.push({
+      id: 'action:settings',
+      kind: 'action',
+      label: 'Settings',
+      detail: 'Ctrl+,',
+      keywords: 'preferences thresholds snippets scrollback',
+      run: () => openSettings(),
     });
 
     return items;
