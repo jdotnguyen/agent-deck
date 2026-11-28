@@ -33,6 +33,8 @@ export interface Rail {
   tabs: Tab[];
   /** The tab the window shows. */
   activeTab: string | null;
+  /** Recently opened project folders, most recent first. */
+  recentFolders: string[];
 }
 
 export type Status =

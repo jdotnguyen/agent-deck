@@ -85,7 +85,7 @@ declare global {
 
 const scenario: Scenario = window.scenario ?? {
   app: {
-    state: { groups: [], tabs: [], activeTab: null } satisfies Rail,
+    state: { groups: [], tabs: [], activeTab: null, recentFolders: [] } satisfies Rail,
     starts: [],
     settings: { scrollback: 5_000, lowQuota: 90 },
   },

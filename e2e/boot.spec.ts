@@ -41,7 +41,7 @@ test('each restored session waits for the one before to print, or for 1.5 s', as
 test('with nothing saved, the rail offers a new tab', async ({ page }) => {
   await open(page, {
     app: {
-      state: { groups: [], tabs: [], activeTab: null },
+      state: { groups: [], tabs: [], activeTab: null, recentFolders: [] },
       starts: [],
       settings: { scrollback: 5_000, lowQuota: 90 },
     },

@@ -13,7 +13,6 @@
     Conversation,
     Limit,
     ProjectAction,
-    Repo,
   } from '../types.ts';
   import { ago, liveUsed, resetText } from '../usage.ts';
   import AgentIcon from './AgentIcon.svelte';
@@ -36,8 +35,7 @@
   const seconds = () => Math.floor(Date.now() / 1000);
 
   let options = $state.raw<AgentOptions[]>([]);
-  let repos = $state.raw<Repo[]>([]);
-  /** Folders to list besides the repos: where it opened, and any browsed to. */
+  /** Folders to list besides recent projects: where it opened, and any browsed to. */
   let others = $state.raw<string[]>(untrack(() => (from === null ? [] : [from])));
   let folder = $state(untrack(() => from ?? ''));
   let targetGroup = $state(untrack(() => group ?? ''));
@@ -76,15 +74,31 @@
   });
 
   const folders = $derived.by(() => {
-    const listed = new Set(repos.map((repo) => folderKey(repo.path)));
-    const extra = others
-      .filter((path) => !listed.has(folderKey(path)))
-      .map((path) => ({ path, label: repoName(path) }));
-    const found = repos.map((repo) => ({
-      path: repo.path,
-      label: repo.root ? `${repo.name} (root folder)` : repo.name,
-    }));
-    return [...found, ...extra];
+    const paths: string[] = [];
+    const seen = new Set<string>();
+    const add = (path: string) => {
+      const trimmed = path.trim();
+      if (!trimmed) return;
+      const key = folderKey(trimmed);
+      if (seen.has(key)) return;
+      seen.add(key);
+      paths.push(trimmed);
+    };
+    for (const path of deck.rail.recentFolders) add(path);
+    for (const path of others) add(path);
+
+    const counts = new Map<string, number>();
+    for (const path of paths) {
+      const name = repoName(path).toLowerCase();
+      counts.set(name, (counts.get(name) ?? 0) + 1);
+    }
+    return paths.map((path) => {
+      const name = repoName(path);
+      return {
+        path,
+        label: (counts.get(name.toLowerCase()) ?? 0) > 1 ? `${name} — ${path}` : name,
+      };
+    });
   });
 
   const adviceKey = $derived(JSON.stringify([agent, pick.model]));
@@ -110,16 +124,12 @@
 
   async function load() {
     backend.usagePickerOpened().catch((error: unknown) => console.warn(error));
-    const [agents, found] = await Promise.all([
-      ask('read the agents', backend.agentOptions(), []),
-      ask('list the repos', backend.listRepos(), []),
-    ]);
-    options = agents;
-    repos = found;
     // The listed spelling of the folder, so that the list shows it as chosen.
     folder =
-      found.find((repo) => folderKey(repo.path) === folderKey(folder))?.path ??
-      (folder || (found[0]?.path ?? ''));
+      folders.find((candidate) => folderKey(candidate.path) === folderKey(folder))?.path ??
+      (folder || (folders[0]?.path ?? ''));
+    const agents = await ask('read the agents', backend.agentOptions(), []);
+    options = agents;
     const first = agents.find((candidate) => candidate.installed)?.agent ?? null;
     const best =
       first === null
@@ -311,11 +321,15 @@
     </fieldset>
 
     <div class="field">
-      <label for="picker-folder">Repo</label>
+      <label for="picker-folder">Project</label>
       <select id="picker-folder" bind:value={folder} title={folder}>
-        {#each folders as candidate (candidate.path)}
-          <option value={candidate.path}>{candidate.label}</option>
-        {/each}
+        {#if folders.length === 0}
+          <option value="" disabled>No recent projects — use Browse…</option>
+        {:else}
+          {#each folders as candidate (candidate.path)}
+            <option value={candidate.path}>{candidate.label}</option>
+          {/each}
+        {/if}
       </select>
       <button type="button" onclick={browse}>Browse…</button>
     </div>

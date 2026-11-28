@@ -27,20 +27,28 @@ The picker SHALL list Claude Code, Codex and Antigravity. An agent whose CLI is 
 - **WHEN** `agy` is not on the PATH
 - **THEN** Antigravity is greyed out with a note that it is not installed
 
-### Requirement: Pick the repo
-The picker SHALL list every git repo directly under the configured root folder, plus the root folder itself, and allow browsing to any other folder. When the picker opens from a group that has an assigned folder, it SHALL preselect that folder. When the picker opens from a group without an assigned folder, it SHALL still open normally and allow choosing or browsing to any folder.
+### Requirement: Pick the project
+The picker SHALL list recently opened project folders (most recent first, persisted across restarts) and allow browsing to any folder. Opening a tab or assigning a folder to a group SHALL move that folder to the top of the recent list. When the picker opens from a group with an assigned folder, it SHALL preselect that folder; when opened from a group without one, it SHALL still open normally and allow choosing a recent project or browsing.
 
-#### Scenario: Default root
-- **WHEN** the root folder is `C:\Users\justi\Documents\Git\graphql-react`
-- **THEN** its repos, such as `js-fps`, are listed, and so is the root folder itself
+#### Scenario: Lists recent projects in recency order
+- **WHEN** the user opens the top `+ New tab` picker after having opened tabs in `C:\repos\js-fps` and then `C:\work\api`
+- **THEN** the project dropdown lists `api` first and `js-fps` second (not a root-folder directory scan), and persists that order across restarts
+
+#### Scenario: No recent projects yet
+- **WHEN** the user opens the picker with no saved recent projects and no preselected folder
+- **THEN** the dropdown indicates no recent projects are available, `Start` stays disabled until a folder is chosen via `Browse…`, and choosing a folder enables `Start`
+
+#### Scenario: Disambiguating duplicate folder names
+- **WHEN** two recent projects share the same folder name (such as `C:\work\app` and `C:\personal\app`)
+- **THEN** the dropdown distinguishes them by showing their full paths
 
 #### Scenario: Opened from a group with an assigned folder
 - **WHEN** the picker opens from a group assigned to `C:\repos\custom-app`
-- **THEN** `C:\repos\custom-app` is preselected in the folder list even if it is outside the configured root folder
+- **THEN** `C:\repos\custom-app` is preselected in the folder list even if it is not yet in the recent list
 
 #### Scenario: Opened from a group without an assigned folder
 - **WHEN** the picker opens from an empty group with no assigned folder
-- **THEN** the picker opens with that group selected and lets the user pick any listed repo or browse for a folder
+- **THEN** the picker opens with that group selected and lets the user pick any recent project or browse for a folder
 
 ### Requirement: Pick the target group
 The picker SHALL allow choosing which group the new tab joins. When opened from a group's `+` button or group menu, the picker SHALL default to that group while allowing the user to select any other existing group or automatic repo-based grouping. When opened from the top new-tab button or shortcut, the picker SHALL default to automatic repo-based grouping while allowing the user to select any existing group.

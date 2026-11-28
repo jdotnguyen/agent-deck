@@ -8,10 +8,12 @@ import {
   deleteGroup,
   emptyRail,
   groupSummary,
+  MAX_RECENT_FOLDERS,
   moveGroup,
   moveTab,
   railFromState,
   railOrder,
+  recordRecentFolder,
   renameGroup,
   renameTab,
   repoName,
@@ -299,5 +301,52 @@ describe('Keyboard switching', () => {
     expect(closeTab(rail, c).activeTab).toBe(b);
     expect(closeTab(rail, a).activeTab).toBe(c);
     expect(closeTab(closeTab(closeTab(rail, a), b), c).activeTab).toBeNull();
+  });
+});
+
+describe('Recent project folders', () => {
+  test('recordRecentFolder orders most recent first, deduplicates by path, and caps at 20', () => {
+    let recent: string[] = [];
+    recent = recordRecentFolder(recent, FPS);
+    recent = recordRecentFolder(recent, DECK);
+    recent = recordRecentFolder(recent, `${FPS.toUpperCase().replace(/\\/g, '/')}/`);
+    expect(recent).toEqual([`${FPS.toUpperCase().replace(/\\/g, '/')}/`, DECK]);
+    expect(recordRecentFolder(recent, '   ')).toEqual(recent);
+
+    let many: string[] = [];
+    for (let i = 1; i <= MAX_RECENT_FOLDERS + 5; i++) {
+      many = recordRecentFolder(many, `C:\\repos\\proj-${i}`);
+    }
+    expect(many).toHaveLength(MAX_RECENT_FOLDERS);
+    expect(many[0]).toBe(`C:\\repos\\proj-${MAX_RECENT_FOLDERS + 5}`);
+    expect(many.at(-1)).toBe('C:\\repos\\proj-6');
+  });
+
+  test('opening tabs and assigning group folders bumps recents; clearing leaves recents intact', () => {
+    const { rail, newId } = opened(claude(FPS), claude(DECK));
+    expect(rail.recentFolders).toEqual([DECK, FPS]);
+
+    const created = createGroup(rail, 'Backend', newId);
+    const assigned = setGroupRepo(created.rail, created.group.id, ROOT);
+    expect(assigned.recentFolders).toEqual([ROOT, DECK, FPS]);
+
+    const cleared = setGroupRepo(assigned, created.group.id, null);
+    expect(cleared.recentFolders).toEqual([ROOT, DECK, FPS]);
+  });
+
+  test('railFromState seeds recents from active tab, remaining tabs, and group folders when missing', () => {
+    const { rail, newId } = opened(claude(FPS), claude(DECK));
+    const extra = createGroup(rail, 'Custom', newId);
+    const withGroupRepo = setGroupRepo(extra.rail, extra.group.id, 'D:\\custom\\api');
+    const legacy = {
+      groups: withGroupRepo.groups,
+      tabs: withGroupRepo.tabs,
+      activeTab: withGroupRepo.tabs[0].id,
+    };
+    const loaded = railFromState(legacy, ids());
+    expect(loaded.recentFolders).toEqual([FPS, DECK, 'D:\\custom\\api']);
+
+    const explicit = railFromState({ ...legacy, recentFolders: ['D:\\only', 'D:\\only\\'] }, ids());
+    expect(explicit.recentFolders).toEqual(['D:\\only']);
   });
 });

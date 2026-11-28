@@ -25,8 +25,21 @@ export const GROUP_COLORS = [
 
 export type GroupColor = (typeof GROUP_COLORS)[number];
 
+export const MAX_RECENT_FOLDERS = 20;
+
 export function emptyRail(): Rail {
-  return { groups: [], tabs: [], activeTab: null };
+  return { groups: [], tabs: [], activeTab: null, recentFolders: [] };
+}
+
+/** Moves `folder` to the front of `recent`, deduplicating by path and capping at {@link MAX_RECENT_FOLDERS}. */
+export function recordRecentFolder(recent: readonly string[], folder: string): string[] {
+  const trimmed = folder.trim();
+  if (!trimmed) return [...recent];
+  const key = folderKey(trimmed);
+  return [trimmed, ...recent.filter((candidate) => folderKey(candidate) !== key)].slice(
+    0,
+    MAX_RECENT_FOLDERS,
+  );
 }
 
 /** The last part of a folder's path, as the rail shows a repo. */
@@ -63,7 +76,10 @@ export function railOrder(rail: Rail): Tab[] {
  * A saved state as a rail. Only the fields the page owns are kept; a tab whose
  * group is missing gets a group for its repo rather than being lost.
  */
-export function railFromState(state: Rail, newId: () => string): Rail {
+export function railFromState(
+  state: Omit<Rail, 'recentFolders'> & { recentFolders?: string[] },
+  newId: () => string,
+): Rail {
   const groups = state.groups.map(({ id, name, color, collapsed, repo }) => ({
     id,
     name,
@@ -87,9 +103,26 @@ export function railFromState(state: Rail, newId: () => string): Rail {
       command: tab.command ?? null,
     };
   });
-  const rail = { groups, tabs, activeTab: state.activeTab ?? null };
+  const rail: Rail = { groups, tabs, activeTab: state.activeTab ?? null, recentFolders: [] };
   if (!tabs.some((tab) => tab.id === rail.activeTab)) {
     rail.activeTab = railOrder(rail)[0]?.id ?? null;
+  }
+  const seen = new Set<string>();
+  const pushRecent = (folder: string | null | undefined) => {
+    const trimmed = folder?.trim();
+    if (!trimmed || rail.recentFolders.length >= MAX_RECENT_FOLDERS) return;
+    const key = folderKey(trimmed);
+    if (seen.has(key)) return;
+    seen.add(key);
+    rail.recentFolders.push(trimmed);
+  };
+  if (state.recentFolders && state.recentFolders.length > 0) {
+    for (const folder of state.recentFolders) pushRecent(folder);
+  } else {
+    const active = tabs.find((tab) => tab.id === rail.activeTab);
+    pushRecent(active?.folder);
+    for (const tab of railOrder(rail)) pushRecent(tab.folder);
+    for (const group of groups) pushRecent(group.repo);
   }
   return rail;
 }
@@ -134,7 +167,12 @@ export function addTab(rail: Rail, spec: NewTab, newId: () => string): { rail: R
     effort: spec.effort ?? null,
     command: spec.command ?? null,
   };
-  const next = { groups, tabs: [...rail.tabs, tab], activeTab: tab.id };
+  const next: Rail = {
+    groups,
+    tabs: [...rail.tabs, tab],
+    activeTab: tab.id,
+    recentFolders: recordRecentFolder(rail.recentFolders, spec.folder),
+  };
   return { rail: setCollapsed(next, group, false), tab };
 }
 
@@ -172,7 +210,9 @@ export function setGroupColor(rail: Rail, id: string, color: GroupColor | null):
 
 export function setGroupRepo(rail: Rail, id: string, repo: string | null): Rail {
   const trimmed = repo?.trim() || null;
-  return editGroup(rail, id, { repo: trimmed });
+  const edited = editGroup(rail, id, { repo: trimmed });
+  if (edited === rail || trimmed === null) return edited;
+  return { ...edited, recentFolders: recordRecentFolder(edited.recentFolders, trimmed) };
 }
 
 export function setCollapsed(rail: Rail, id: string, collapsed: boolean): Rail {

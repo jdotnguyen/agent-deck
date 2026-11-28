@@ -29,6 +29,7 @@ export function threeTabs(): LoadedApp {
         tab('three', 'deck', 'claude', 'Review', DECK),
       ],
       activeTab: 'one',
+      recentFolders: [FPS, DECK],
     },
     starts: ['one', 'two', 'three'],
     settings: { scrollback: 5_000, lowQuota: 90 },

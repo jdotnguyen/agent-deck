@@ -279,7 +279,7 @@ test('every group header has a + button that opens the new-tab picker', async ({
   await groupBox(page, 'agent-deck').getByRole('button', { name: 'New tab in agent-deck' }).click();
   const dialog = page.getByRole('dialog', { name: 'New tab' });
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByRole('combobox', { name: 'Repo' })).toHaveValue(DECK);
+  await expect(dialog.getByRole('combobox', { name: 'Project' })).toHaveValue(DECK);
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
 

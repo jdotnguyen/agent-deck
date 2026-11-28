@@ -75,6 +75,9 @@ pub struct State {
     pub tabs: Vec<Tab>,
     /// The tab that was last visible.
     pub active_tab: Option<String>,
+    /// Recently opened project folders, most recent first.
+    #[serde(default)]
+    pub recent_folders: Vec<PathBuf>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -624,6 +627,7 @@ mod tests {
             groups: groups.iter().map(|id| group(id)).collect(),
             tabs,
             active_tab: Some(active.into()),
+            recent_folders: Vec::new(),
         }
     }
 
@@ -1162,5 +1166,30 @@ mod tests {
         assert!(saver.flush().is_err());
         saver.flush().expect("second try");
         assert_eq!(writes.try_recv().expect("written"), "8");
+    }
+
+    #[test]
+    fn recent_folders_round_trip_and_default_when_missing() {
+        let legacy: State = serde_json::from_str(r#"{"groups":[],"tabs":[],"activeTab":null}"#)
+            .expect("legacy state without recentFolders");
+        assert!(legacy.recent_folders.is_empty());
+
+        let mut saved = state(&["one"], vec![tab("a", "one")], "a");
+        saved.recent_folders = vec![
+            PathBuf::from(r"C:\work\api"),
+            PathBuf::from(r"C:\repos\js-fps"),
+        ];
+        let encoded = serde_json::to_string(&saved).expect("serialize");
+        assert!(encoded.contains(r#""recentFolders""#));
+        let decoded: State = serde_json::from_str(&encoded).expect("deserialize");
+        assert_eq!(decoded.recent_folders, saved.recent_folders);
+
+        let plan = restore_plan(decoded.clone(), |_, _| true);
+        assert_eq!(plan.state.recent_folders, saved.recent_folders);
+
+        let mut page = decoded.clone();
+        page.recent_folders = vec![PathBuf::from(r"D:\notes")];
+        let merged = decoded.with_page_rail(page);
+        assert_eq!(merged.recent_folders, vec![PathBuf::from(r"D:\notes")]);
     }
 }

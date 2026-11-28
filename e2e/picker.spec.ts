@@ -2,18 +2,12 @@
 // two app-launch scenarios are in boot.spec.ts.
 
 import { expect, type Page } from '@playwright/test';
-import type { AgentOptions, Limit, Repo } from '../src/lib/types.ts';
+import type { AgentOptions, Limit } from '../src/lib/types.ts';
 import { calls, DECK, FPS, groupBox, open, saved, tabRow, test, threeTabs } from './deck.ts';
 import type { Scenario } from './harness.ts';
 
 const ROOT = 'C:\\repos';
 const CLAUDE_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
-
-const REPOS: Repo[] = [
-  { name: 'agent-deck', path: DECK, root: false },
-  { name: 'js-fps', path: FPS, root: false },
-  { name: 'repos', path: ROOT, root: true },
-];
 
 const OPTIONS: AgentOptions[] = [
   {
@@ -49,7 +43,6 @@ function scenario(more: Partial<Scenario> = {}): Scenario {
   const suggestion = { low: [], alternative: null, best: 'codex' as const };
   return {
     app: threeTabs(),
-    repos: REPOS,
     options: OPTIONS,
     advice: { claude: suggestion, codex: suggestion },
     ...more,
@@ -58,7 +51,7 @@ function scenario(more: Partial<Scenario> = {}): Scenario {
 
 const dialog = (page: Page) => page.getByRole('dialog', { name: 'New tab' });
 const agent = (page: Page, name: string) => dialog(page).getByRole('radio', { name });
-const repo = (page: Page) => dialog(page).getByRole('combobox', { name: 'Repo' });
+const repo = (page: Page) => dialog(page).getByRole('combobox', { name: 'Project' });
 const groupSelect = (page: Page) => dialog(page).getByRole('combobox', { name: 'Group' });
 const model = (page: Page) => dialog(page).getByRole('combobox', { name: 'Model' });
 const effort = (page: Page) => dialog(page).getByRole('combobox', { name: 'Effort' });
@@ -106,10 +99,62 @@ test('a missing CLI is greyed out, and the suggestion is marked', async ({ page 
   await expect(agent(page, 'Codex suggested')).toBeChecked();
 });
 
-test('the repos under the root are listed, and the root itself', async ({ page }) => {
+test('recent projects are listed in recency order without scanning the root, and opening a tab bumps recency', async ({
+  page,
+}) => {
   await open(page, scenario());
   await picker(page);
-  expect(await choices(page, repo(page))).toEqual(['agent-deck', 'js-fps', 'repos (root folder)']);
+  expect(await choices(page, repo(page))).toEqual(['js-fps', 'agent-deck']);
+  expect(await calls(page, 'list_repos')).toEqual([]);
+
+  await repo(page).selectOption(DECK);
+  await startButton(page).click();
+  await newSession(page);
+  expect((await saved(page)).recentFolders).toEqual([DECK, FPS]);
+
+  await picker(page);
+  expect(await choices(page, repo(page))).toEqual(['agent-deck', 'js-fps']);
+});
+
+test('with no recent projects yet, Start stays disabled until Browse picks a folder', async ({
+  page,
+}) => {
+  const picked = 'D:\\projects\\brand-new';
+  await open(
+    page,
+    scenario({
+      app: {
+        state: { groups: [], tabs: [], activeTab: null, recentFolders: [] },
+        starts: [],
+        settings: { scrollback: 5_000, lowQuota: 90 },
+      },
+      browse: picked,
+    }),
+  );
+  await page.getByRole('button', { name: '+ New tab' }).click();
+  await expect(dialog(page).locator('input[name="agent"]:checked')).toHaveCount(1);
+  expect(await choices(page, repo(page))).toEqual(['No recent projects — use Browse…']);
+  await expect(startButton(page)).toBeDisabled();
+
+  await dialog(page).getByRole('button', { name: 'Browse…' }).click();
+  await expect(repo(page)).toHaveValue(picked);
+  await expect(startButton(page)).toBeEnabled();
+  await startButton(page).click();
+  await expect.poll(async () => (await calls(page, 'session_start')).length).toBe(1);
+  expect((await saved(page)).recentFolders).toEqual([picked]);
+});
+
+test('duplicate recent folder names are disambiguated with their full paths', async ({ page }) => {
+  const app = threeTabs();
+  app.state.recentFolders = ['C:\\work\\app', 'C:\\personal\\app', DECK];
+  await open(page, scenario({ app }));
+  await picker(page);
+  expect(await choices(page, repo(page))).toEqual([
+    'app — C:\\work\\app',
+    'app — C:\\personal\\app',
+    'agent-deck',
+    'js-fps',
+  ]);
 });
 
 test("the picker preselects the repo of the group it opens from", async ({ page }) => {
@@ -334,9 +379,12 @@ test('a project action opens a shell tab running it', async ({ page }) => {
 });
 
 test('actions belong to their repo, and a broken actions file says so', async ({ page }) => {
+  const app = threeTabs();
+  app.state.recentFolders = [FPS, DECK, ROOT];
   await open(
     page,
     scenario({
+      app,
       actions: {
         [FPS]: [{ name: 'Dev server', run: 'call npm run dev' }],
         [ROOT]: 'ai-launcher.actions.json: expected value',
@@ -384,7 +432,7 @@ test('Enter straight away starts the suggested agent with the defaults', async (
 test('every choice is reachable with the keyboard', async ({ page }) => {
   await open(
     page,
-    scenario({ conversations: { [`claude ${ROOT}`]: { id: 'earlier-3', lastUsed: 0 } } }),
+    scenario({ conversations: { [`claude ${DECK}`]: { id: 'earlier-3', lastUsed: 0 } } }),
   );
   await picker(page);
   await expect(agent(page, 'Codex suggested')).toBeFocused();
@@ -393,7 +441,7 @@ test('every choice is reachable with the keyboard', async ({ page }) => {
   await page.keyboard.press('Tab');
   await expect(repo(page)).toBeFocused();
   await page.keyboard.press('ArrowDown');
-  await expect(repo(page)).toHaveValue(ROOT);
+  await expect(repo(page)).toHaveValue(DECK);
   await page.keyboard.press('Tab');
   await expect(dialog(page).getByRole('button', { name: 'Browse…' })).toBeFocused();
   await page.keyboard.press('Tab');
@@ -414,7 +462,7 @@ test('every choice is reachable with the keyboard', async ({ page }) => {
   expect(session).toMatchObject({ resume: 'earlier-3' });
   expect(session.tab).toMatchObject({
     agent: 'claude',
-    folder: ROOT,
+    folder: DECK,
     model: 'opus',
     effort: 'low',
   });
