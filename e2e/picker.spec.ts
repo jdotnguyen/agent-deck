@@ -59,6 +59,7 @@ function scenario(more: Partial<Scenario> = {}): Scenario {
 const dialog = (page: Page) => page.getByRole('dialog', { name: 'New tab' });
 const agent = (page: Page, name: string) => dialog(page).getByRole('radio', { name });
 const repo = (page: Page) => dialog(page).getByRole('combobox', { name: 'Repo' });
+const groupSelect = (page: Page) => dialog(page).getByRole('combobox', { name: 'Group' });
 const model = (page: Page) => dialog(page).getByRole('combobox', { name: 'Model' });
 const effort = (page: Page) => dialog(page).getByRole('combobox', { name: 'Effort' });
 const resume = (page: Page) => dialog(page).getByRole('radio', { name: /Resume last conversation/ });
@@ -123,13 +124,61 @@ test("the picker preselects the repo of the group it opens from", async ({ page 
   await expect(repo(page)).toHaveValue(DECK);
 });
 
-test('a group created empty offers no new tab of its own', async ({ page }) => {
+test('a group created empty opens the picker targeting it without setting its folder', async ({
+  page,
+}) => {
   await open(page, scenario());
   await page.getByRole('button', { name: 'New group' }).click();
-  await page.getByRole('textbox', { name: 'Group name' }).press('Enter');
-  await groupBox(page, 'New group').getByRole('button', { name: 'Menu for New group' }).click();
-  await expect(page.getByRole('menuitem', { name: 'Rename' })).toBeVisible();
-  await expect(page.getByRole('menuitem', { name: 'New tab' })).toHaveCount(0);
+  const name = page.getByRole('textbox', { name: 'Group name' });
+  await name.fill('Scratch');
+  await name.press('Enter');
+
+  // Menu includes New tab, and + opens the picker targeting Scratch.
+  await groupBox(page, 'Scratch').getByRole('button', { name: 'Menu for Scratch' }).click();
+  await expect(page.getByRole('menuitem', { name: 'New tab' })).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  await groupBox(page, 'Scratch').getByRole('button', { name: 'New tab in Scratch' }).click();
+  await expect(dialog(page).locator('input[name="agent"]:checked')).toHaveCount(1);
+  const scratchId = (await saved(page)).groups.find((group) => group.name === 'Scratch')!.id;
+  await expect(groupSelect(page)).toHaveValue(scratchId);
+  await repo(page).selectOption(DECK);
+  await startButton(page).click();
+
+  const session = await newSession(page);
+  expect(session.tab).toMatchObject({ folder: DECK, group: scratchId });
+  const state = await saved(page);
+  expect(state.groups.find((group) => group.id === scratchId)?.repo).toBeNull();
+});
+
+test('group + defaults to that group, and user can override to another group', async ({ page }) => {
+  const custom = 'D:\\custom\\backend';
+  const app = threeTabs();
+  app.state.groups.push({ id: 'custom', name: 'Backend', color: null, collapsed: false, repo: custom });
+  await open(page, scenario({ app }));
+
+  // Opened from top + New tab defaults to automatic grouping.
+  await page.getByRole('button', { name: '+ New tab' }).click();
+  await expect(dialog(page).locator('input[name="agent"]:checked')).toHaveCount(1);
+  await expect(groupSelect(page)).toHaveValue('');
+  await repo(page).selectOption(DECK);
+  await startButton(page).click();
+  expect((await newSession(page)).tab).toMatchObject({ folder: DECK, group: 'deck' });
+
+  // Opened from Backend + preselects Backend and its custom folder outside repos.
+  await groupBox(page, 'Backend').getByRole('button', { name: 'New tab in Backend' }).click();
+  await expect(dialog(page).locator('input[name="agent"]:checked')).toHaveCount(1);
+  await expect(groupSelect(page)).toHaveValue('custom');
+  await expect(repo(page)).toHaveValue(custom);
+
+  // Override target group to js-fps: folder syncs to FPS, and new tab lands in js-fps.
+  await groupSelect(page).selectOption('fps');
+  await expect(repo(page)).toHaveValue(FPS);
+  await repo(page).selectOption(DECK);
+  await startButton(page).click();
+  await expect.poll(async () => (await started(page)).length).toBe(2);
+  const second = (await started(page))[1] as { tab: Record<string, unknown> };
+  expect(second.tab).toMatchObject({ folder: DECK, group: 'fps' });
 });
 
 test('browse to another folder and start there, in a group of its own', async ({ page }) => {
@@ -347,6 +396,8 @@ test('every choice is reachable with the keyboard', async ({ page }) => {
   await expect(repo(page)).toHaveValue(ROOT);
   await page.keyboard.press('Tab');
   await expect(dialog(page).getByRole('button', { name: 'Browse…' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(groupSelect(page)).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(model(page)).toBeFocused();
   await page.keyboard.press('ArrowDown');

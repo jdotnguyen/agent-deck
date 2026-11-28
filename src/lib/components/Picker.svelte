@@ -19,7 +19,11 @@
   import AgentIcon from './AgentIcon.svelte';
   import Dialog from './Dialog.svelte';
 
-  let { deck, from }: { deck: Deck; from: string | null } = $props();
+  let {
+    deck,
+    from,
+    group,
+  }: { deck: Deck; from: string | null; group: string | null } = $props();
 
   const AGENTS: Agent[] = ['claude', 'codex', 'antigravity'];
 
@@ -36,6 +40,7 @@
   /** Folders to list besides the repos: where it opened, and any browsed to. */
   let others = $state.raw<string[]>(untrack(() => (from === null ? [] : [from])));
   let folder = $state(untrack(() => from ?? ''));
+  let targetGroup = $state(untrack(() => group ?? ''));
   /** The agent the user picked; until then `preset` is chosen. */
   let chosen = $state<Agent | null>(null);
   /** The suggestion as the picker opened, so that the choice never moves. */
@@ -190,6 +195,15 @@
     );
   });
 
+  function pickGroup() {
+    const chosenGroup = deck.rail.groups.find((candidate) => candidate.id === targetGroup);
+    const path = chosenGroup?.repo;
+    if (!path) return;
+    const listed = folders.find((candidate) => folderKey(candidate.path) === folderKey(path));
+    if (!listed) others = [...others, path];
+    folder = listed?.path ?? path;
+  }
+
   function pickModel() {
     // A new model may not take the old effort.
     if (!efforts.includes(pick.effort)) pick.effort = '';
@@ -206,7 +220,13 @@
       const warned = low.length > 0;
       await loaded;
       if (closed || agent === null || folder === '' || !option?.installed) return;
-      const choice = { agent, folder, model: pick.model || null, effort: pick.effort || null };
+      const choice = {
+        agent,
+        folder,
+        group: targetGroup || null,
+        model: pick.model || null,
+        effort: pick.effort || null,
+      };
       const key = adviceKey;
       if (advice?.key !== key) {
         const value = await ask(
@@ -226,7 +246,13 @@
   }
 
   function runAction({ name, run }: ProjectAction) {
-    deck.openTab({ agent: 'shell', folder, title: name, command: run });
+    deck.openTab({
+      agent: 'shell',
+      folder,
+      group: targetGroup || null,
+      title: name,
+      command: run,
+    });
   }
 
   async function browse() {
@@ -292,6 +318,16 @@
         {/each}
       </select>
       <button type="button" onclick={browse}>Browse…</button>
+    </div>
+
+    <div class="field">
+      <label for="picker-group">Group</label>
+      <select id="picker-group" bind:value={targetGroup} onchange={pickGroup}>
+        <option value="">Auto (by repo)</option>
+        {#each deck.rail.groups as candidate (candidate.id)}
+          <option value={candidate.id}>{candidate.name}</option>
+        {/each}
+      </select>
     </div>
 
     <div class="field">

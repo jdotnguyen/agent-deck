@@ -107,6 +107,7 @@ function groupForRepo(groups: Group[], folder: string, newId: () => string): str
 export interface NewTab {
   agent: Agent;
   folder: string;
+  group?: string | null;
   title?: string;
   model?: string | null;
   effort?: string | null;
@@ -114,12 +115,15 @@ export interface NewTab {
 }
 
 /**
- * Opens a tab at the end of its repo's group, creating the group if there is
- * none, expands that group and makes the tab the visible one.
+ * Opens a tab at the end of its chosen group (or its repo's group, creating it
+ * if there is none), expands that group and makes the tab the visible one.
  */
 export function addTab(rail: Rail, spec: NewTab, newId: () => string): { rail: Rail; tab: Tab } {
   const groups = [...rail.groups];
-  const group = groupForRepo(groups, spec.folder, newId);
+  const group =
+    spec.group && groups.some((candidate) => candidate.id === spec.group)
+      ? spec.group
+      : groupForRepo(groups, spec.folder, newId);
   const tab: Tab = {
     id: newId(),
     group,
@@ -164,6 +168,11 @@ export function renameGroup(rail: Rail, id: string, name: string): Rail {
 
 export function setGroupColor(rail: Rail, id: string, color: GroupColor | null): Rail {
   return editGroup(rail, id, { color });
+}
+
+export function setGroupRepo(rail: Rail, id: string, repo: string | null): Rail {
+  const trimmed = repo?.trim() || null;
+  return editGroup(rail, id, { repo: trimmed });
 }
 
 export function setCollapsed(rail: Rail, id: string, collapsed: boolean): Rail {

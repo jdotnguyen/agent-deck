@@ -18,6 +18,7 @@ import {
   setActive,
   setCollapsed,
   setGroupColor,
+  setGroupRepo,
   tabAt,
   tabsIn,
   type NewTab,
@@ -93,6 +94,24 @@ describe('Tabs belong to groups', () => {
     expect(addTab(collapsed, codex(FPS), newId).rail.groups[0].collapsed).toBe(false);
   });
 
+  test('New tab opened for a chosen group', () => {
+    const { rail, newId } = opened(claude(FPS));
+    const scratch = createGroup(rail, 'Scratch', newId);
+    const collapsed = setCollapsed(scratch.rail, scratch.group.id, true);
+    const added = addTab(collapsed, { ...claude(DECK), group: scratch.group.id }, newId);
+    expect(added.tab.group).toBe(scratch.group.id);
+    expect(names(added.rail)).toEqual(['js-fps', 'Scratch']);
+    expect(added.rail.groups[1]).toMatchObject({ collapsed: false, repo: null });
+    expect(added.rail.activeTab).toBe(added.tab.id);
+  });
+
+  test('an unknown target group falls back to repo-based grouping', () => {
+    const { rail, newId } = opened(claude(FPS));
+    const added = addTab(rail, { ...claude(DECK), group: 'missing-group' }, newId);
+    expect(names(added.rail)).toEqual(['js-fps', 'agent-deck']);
+    expect(added.tab.group).toBe(added.rail.groups[1].id);
+  });
+
   test('a saved tab whose group is missing gets one for its repo', () => {
     const { rail } = opened(claude(FPS));
     const loaded = railFromState({ ...rail, groups: [] }, ids());
@@ -143,6 +162,27 @@ describe('Groups can be edited', () => {
   test('an empty name changes nothing', () => {
     const { rail, tabs } = opened(claude(FPS));
     expect(renameGroup(rail, tabs[0].group, '  ')).toBe(rail);
+  });
+
+  test('Assign, change, and clear a group folder', () => {
+    const { rail, newId } = opened(claude(FPS));
+    const created = createGroup(rail, 'Backend', newId);
+    const assigned = setGroupRepo(created.rail, created.group.id, DECK);
+    expect(assigned.groups[1].repo).toBe(DECK);
+
+    // Reloading preserves the assigned folder.
+    const reloaded = railFromState(JSON.parse(JSON.stringify(assigned)), ids());
+    expect(reloaded.groups[1].repo).toBe(DECK);
+
+    // Changing the folder updates it without closing tabs; setting the same folder is a no-op.
+    const changed = setGroupRepo(assigned, created.group.id, ROOT);
+    expect(changed.groups[1].repo).toBe(ROOT);
+    expect(setGroupRepo(changed, created.group.id, ROOT)).toBe(changed);
+
+    // Clearing the folder sets it back to null.
+    const cleared = setGroupRepo(changed, created.group.id, null);
+    expect(cleared.groups[1].repo).toBeNull();
+    expect(setGroupRepo(cleared, created.group.id, '   ')).toBe(cleared);
   });
 });
 

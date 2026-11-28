@@ -1,7 +1,7 @@
 // Task 7.2: the rail in the page, against specs/tab-groups.
 
 import { expect, type Page } from '@playwright/test';
-import { calls, groupBox, open, saved, tabRow, test, threeTabs, FPS } from './deck.ts';
+import { calls, DECK, FPS, groupBox, open, saved, tabRow, test, threeTabs } from './deck.ts';
 
 const current = (page: Page) => page.locator('[data-tab]:has([aria-current="page"])');
 
@@ -241,4 +241,53 @@ test('the rail can be hidden, still showing that a tab waits', async ({ page }) 
   await expect(page.getByRole('img', { name: 'waiting for you' })).toBeVisible();
   await page.getByRole('button', { name: 'Show the tab rail' }).click();
   await expect(tabRow(page, 'one')).toBeVisible();
+});
+
+test('assign, change, and clear a group folder from the group menu', async ({ page }) => {
+  const api = 'C:\\repos\\api';
+  await open(page, { app: threeTabs(), browse: api });
+
+  // Create an empty group: it has no tooltip and offers "Set folder…".
+  await page.getByRole('button', { name: 'New group' }).click();
+  const name = page.getByRole('textbox', { name: 'Group name' });
+  await name.fill('Backend');
+  await name.press('Enter');
+
+  const backendGroup = groupBox(page, 'Backend');
+  await expect(backendGroup.locator('.toggle')).not.toHaveAttribute('title');
+  await menu(page, 'Backend', 'Set folder…');
+  await expect(backendGroup.locator('.toggle')).toHaveAttribute('title', api);
+  expect((await saved(page)).groups.find((group) => group.name === 'Backend')?.repo).toBe(api);
+
+  // Change an existing group's folder without closing its tabs.
+  await menu(page, 'js-fps', 'Change folder…');
+  await expect(groupBox(page, 'js-fps').locator('.toggle')).toHaveAttribute('title', api);
+  expect((await saved(page)).groups.find((group) => group.id === 'fps')?.repo).toBe(api);
+  expect(await tabsOf(page, 'js-fps')).toEqual(['one', 'two']);
+  expect(await calls(page, 'terminal_stop')).toEqual([]);
+
+  // Clear the folder without closing its tabs.
+  await menu(page, 'js-fps', 'Clear folder');
+  await expect(groupBox(page, 'js-fps').locator('.toggle')).not.toHaveAttribute('title');
+  expect((await saved(page)).groups.find((group) => group.id === 'fps')?.repo).toBeNull();
+  expect(await tabsOf(page, 'js-fps')).toEqual(['one', 'two']);
+  expect(await calls(page, 'terminal_stop')).toEqual([]);
+});
+
+test('every group header has a + button that opens the new-tab picker', async ({ page }) => {
+  // Foldered group: + opens the picker with that group's folder preselected.
+  await groupBox(page, 'agent-deck').getByRole('button', { name: 'New tab in agent-deck' }).click();
+  const dialog = page.getByRole('dialog', { name: 'New tab' });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole('combobox', { name: 'Repo' })).toHaveValue(DECK);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+
+  // Folderless group: + still opens the picker normally.
+  await page.getByRole('button', { name: 'New group' }).click();
+  const name = page.getByRole('textbox', { name: 'Group name' });
+  await name.fill('Scratch');
+  await name.press('Enter');
+  await groupBox(page, 'Scratch').getByRole('button', { name: 'New tab in Scratch' }).click();
+  await expect(dialog).toBeVisible();
 });

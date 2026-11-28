@@ -1,6 +1,6 @@
 # agent-deck
 
-A light Windows desktop app that runs Claude Code, Codex and Antigravity in grouped vertical tabs, and brings the sessions back after a restart. Built with Tauri 2, Rust, Svelte 5 and xterm.js. The plan is in `openspec/changes/agent-deck-v1/`.
+A lightweight Windows desktop session manager and terminal workspace for CLI coding agents (Claude Code, Codex, and Antigravity). Runs sessions in grouped vertical tabs with live status indicators, quota/usage visibility, and automatic session restore across restarts. Built with Tauri 2, Rust, Svelte 5, and xterm.js. Specs live in `openspec/specs/`.
 
 ## Requirements
 

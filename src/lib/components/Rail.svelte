@@ -1,4 +1,5 @@
 <script lang="ts">
+  import * as backend from '../backend.ts';
   import type { Deck } from '../deck.svelte.ts';
   import * as model from '../rail.ts';
   import type { Group, Tab } from '../types.ts';
@@ -57,13 +58,40 @@
     };
   }
 
+  async function pickGroupFolder(id: string) {
+    const current = deck.rail.groups.find((group) => group.id === id)?.repo ?? '';
+    try {
+      const path = await backend.browseFolder(current);
+      if (path !== null) deck.edit(model.setGroupRepo(deck.rail, id, path));
+    } catch (error) {
+      console.warn('choosing a group folder failed:', error);
+    }
+    deck.terminals.focus();
+  }
+
   function menuItems({ kind, id }: Subject) {
     const rename = { label: 'Rename', run: () => (renaming = { kind, id }) };
     if (kind === 'tab') return [rename, { label: 'Close tab', run: () => deck.requestClose(id) }];
-    const items = [rename, { label: 'Delete group', run: () => deck.requestDeleteGroup(id) }];
-    // A group created empty has no repo to open a tab in.
-    if (deck.rail.groups.find((group) => group.id === id)?.repo == null) return items;
-    return [{ label: 'New tab', run: () => deck.openPicker(id) }, ...items];
+    const group = deck.rail.groups.find((candidate) => candidate.id === id);
+    const folderItems =
+      group?.repo == null
+        ? [{ label: 'Set folder…', run: () => void pickGroupFolder(id) }]
+        : [
+            { label: 'Change folder…', run: () => void pickGroupFolder(id) },
+            {
+              label: 'Clear folder',
+              run: () => {
+                deck.edit(model.setGroupRepo(deck.rail, id, null));
+                deck.terminals.focus();
+              },
+            },
+          ];
+    return [
+      { label: 'New tab', run: () => deck.openPicker(id) },
+      ...folderItems,
+      rename,
+      { label: 'Delete group', run: () => deck.requestDeleteGroup(id) },
+    ];
   }
 
   function colorChoice({ kind, id }: Subject) {
@@ -201,6 +229,7 @@
             type="button"
             class="toggle"
             aria-expanded={!group.collapsed}
+            title={group.repo ?? undefined}
             onclick={() => deck.edit(model.setCollapsed(deck.rail, group.id, !group.collapsed))}
           >
             <span class="chevron" aria-hidden="true">{group.collapsed ? '▸' : '▾'}</span>
@@ -212,7 +241,14 @@
           </button>
           <button
             type="button"
-            class="more"
+            class="action"
+            aria-label="New tab in {group.name}"
+            title="New tab in {group.name}"
+            onclick={() => deck.openPicker(group.id)}>+</button
+          >
+          <button
+            type="button"
+            class="action more"
             aria-label="Menu for {group.name}"
             aria-haspopup="menu"
             onclick={(event) => openMenu(event, 'group', group.id)}>⋯</button
@@ -379,7 +415,7 @@
     font-size: 11px;
   }
 
-  .more {
+  .action {
     width: 24px;
     padding: 0;
     border: 0;
@@ -389,8 +425,8 @@
     opacity: 0;
   }
 
-  .header:hover .more,
-  .more:focus-visible {
+  .header:hover .action,
+  .action:focus-visible {
     opacity: 1;
   }
 

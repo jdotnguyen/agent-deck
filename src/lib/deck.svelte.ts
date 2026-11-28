@@ -53,7 +53,7 @@ export class Deck {
   defaultModels = $state.raw<Partial<Record<Agent, string>>>({});
   question = $state.raw<Question | null>(null);
   /** Set while the new-tab picker is open. */
-  picker = $state.raw<{ folder: string | null } | null>(null);
+  picker = $state.raw<{ folder: string | null; group: string | null } | null>(null);
   loadError = $state<string | null>(null);
 
   readonly terminals = new Terminals({
@@ -224,7 +224,7 @@ export class Deck {
 
   /** Opens the new-tab picker, from a group or from the visible tab's. */
   openPicker(group: string | null = null): void {
-    this.picker = { folder: model.startFolder(this.rail, group) };
+    this.picker = { folder: model.startFolder(this.rail, group), group };
   }
 
   /**

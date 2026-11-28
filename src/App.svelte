@@ -91,7 +91,7 @@
 {/if}
 
 {#if deck.picker}
-  <Picker {deck} from={deck.picker.folder} />
+  <Picker {deck} from={deck.picker.folder} group={deck.picker.group} />
 {/if}
 
 <style>
