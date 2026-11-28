@@ -107,6 +107,7 @@ export function railFromState(
       effort: tab.effort ?? null,
       command: tab.command ?? null,
       sleeping: tab.sleeping ?? false,
+      pinned: tab.pinned ?? false,
     };
   });
   const rail: Rail = { groups, tabs, activeTab: state.activeTab ?? null, recentFolders: [] };
@@ -182,6 +183,7 @@ export function addTab(rail: Rail, spec: NewTab, newId: () => string): { rail: R
     effort: spec.effort ?? null,
     command: spec.command ?? null,
     sleeping: false,
+    pinned: false,
   };
   const updatedGroups =
     spec.agent === 'shell'
@@ -291,6 +293,42 @@ export function setGroupSleeping(rail: Rail, groupId: string, sleeping: boolean)
     return { ...tab, sleeping };
   });
   return changed ? { ...rail, tabs } : rail;
+}
+
+/** Pins or unpins a tab, moving a newly pinned tab to the top of its group. */
+export function setTabPinned(rail: Rail, id: string, pinned: boolean): Rail {
+  const tab = rail.tabs.find((candidate) => candidate.id === id);
+  if (!tab || Boolean(tab.pinned) === pinned) return rail;
+  const updated = { ...tab, pinned };
+  const others = rail.tabs.filter((candidate) => candidate !== tab);
+  if (pinned) {
+    const firstUnpinned = others.find(
+      (candidate) => candidate.group === tab.group && !candidate.pinned,
+    );
+    return { ...rail, tabs: placed(others, updated, firstUnpinned?.id ?? null) };
+  }
+  const firstUnpinned = others.find(
+    (candidate) => candidate.group === tab.group && !candidate.pinned,
+  );
+  return { ...rail, tabs: placed(others, updated, firstUnpinned?.id ?? null) };
+}
+
+/** Next urgent tab in rail order after the active tab: waiting → failed → marked finished. */
+export function nextUrgentTab(
+  rail: Rail,
+  statusOf: (tab: string) => StatusKind,
+  markedOf: (tab: string) => boolean,
+): string | null {
+  const order = railOrder(rail);
+  if (order.length === 0) return null;
+  const at = order.findIndex((tab) => tab.id === rail.activeTab);
+  const rotated = at < 0 ? order : [...order.slice(at + 1), ...order.slice(0, at + 1)];
+  const find = (pred: (tab: Tab) => boolean) => rotated.find(pred)?.id ?? null;
+  return (
+    find((tab) => statusOf(tab.id) === 'waiting') ??
+    find((tab) => statusOf(tab.id) === 'failed') ??
+    find((tab) => markedOf(tab.id) && statusOf(tab.id) === 'finished')
+  );
 }
 
 /** The tab `step` places after the visible one in rail order, wrapping round. */

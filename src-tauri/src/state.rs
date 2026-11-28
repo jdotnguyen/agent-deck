@@ -124,6 +124,9 @@ pub struct Tab {
     /// spawning its CLI until woken.
     #[serde(default)]
     pub sleeping: bool,
+    /// True when pinned at the top of its group and exempt from Sleep inactive.
+    #[serde(default)]
+    pub pinned: bool,
     /// The program now running in the tab, for the boot sweep.
     pub process: Option<ProcessIdentity>,
 }
@@ -679,6 +682,7 @@ mod tests {
             session_id: Some(format!("session-{id}")),
             restore: true,
             sleeping: false,
+            pinned: false,
             process: Some(ProcessIdentity { pid: 4000, created: 1, image: "claude.exe".into() }),
         }
     }

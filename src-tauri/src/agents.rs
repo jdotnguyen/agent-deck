@@ -855,6 +855,7 @@ mod tests {
             session_id: None,
             restore: true,
             sleeping: false,
+            pinned: false,
             process: None,
         }
     }

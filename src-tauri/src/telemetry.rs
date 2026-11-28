@@ -250,6 +250,7 @@ mod tests {
             session_id: Some(session_id.into()),
             restore: true,
             sleeping: false,
+            pinned: false,
             process: None,
         }
     }

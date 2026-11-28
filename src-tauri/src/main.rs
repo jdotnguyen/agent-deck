@@ -57,6 +57,7 @@ fn main() {
             repos::list_repos,
             repos::git_branches,
             repos::project_actions,
+            repos::open_folder,
         ])
         .on_window_event(|window, event| {
             if let WindowEvent::Focused(focused) = event

@@ -43,6 +43,9 @@
         <span class="title">{tab.title}</span>
         <span class="repo" title={tab.folder}>{repoName(tab.folder)}</span>
       </span>
+      {#if tab.pinned}
+        <span class="pin" title="Pinned (stays awake)" aria-label="pinned">📌</span>
+      {/if}
       <StatusMark status={deck.status(tab.id).kind} />
     </button>
     <button
@@ -115,6 +118,12 @@
   .repo {
     font-size: 11px;
     color: #8b95a3;
+  }
+
+  .pin {
+    font-size: 10px;
+    line-height: 1;
+    opacity: 0.75;
   }
 
   .close {

@@ -39,7 +39,12 @@
     else if (!event.shiftKey && key === '-') action = () => deck.zoom(-1);
     else if (!event.shiftKey && key === '0') action = () => deck.zoom(0);
     else if (event.shiftKey && key === 't') action = () => deck.openPicker();
-    else if (event.shiftKey && key === 'w') {
+    else if (event.shiftKey && key === 'u') action = () => deck.jumpUrgent();
+    else if (event.shiftKey && key === 'd') {
+      action = () => {
+        if (deck.rail.activeTab !== null) deck.duplicateTab(deck.rail.activeTab);
+      };
+    } else if (event.shiftKey && key === 'w') {
       action = () => {
         if (deck.rail.activeTab !== null) deck.requestClose(deck.rail.activeTab);
       };

@@ -11,6 +11,7 @@ import {
   MAX_RECENT_FOLDERS,
   moveGroup,
   moveTab,
+  nextUrgentTab,
   railFromState,
   railOrder,
   recordRecentFolder,
@@ -22,6 +23,7 @@ import {
   setGroupColor,
   setGroupRepo,
   setGroupSleeping,
+  setTabPinned,
   setTabSleeping,
   tabAt,
   tabsIn,
@@ -402,5 +404,21 @@ describe('Sleeping tabs and group defaults', () => {
       defaultModel: 'sonnet',
       defaultEffort: 'high',
     });
+  });
+
+  test('setTabPinned moves pinned tab to top of group and nextUrgentTab prioritizes waiting > failed > marked finished', () => {
+    const { rail, tabs } = opened(claude(FPS), codex(FPS), claude(DECK));
+    const [a, b, c] = tabs.map((tab) => tab.id);
+    const pinned = setTabPinned(rail, b, true);
+    expect(pinned.tabs.find((t) => t.id === b)?.pinned).toBe(true);
+    expect(order(pinned)).toEqual([b, a, c]);
+
+    const active = setActive(pinned, b);
+    const statuses: Record<string, StatusKind> = { [b]: 'running', [a]: 'failed', [c]: 'waiting' };
+    expect(nextUrgentTab(active, (id) => statuses[id], () => false)).toBe(c);
+    statuses[c] = 'finished';
+    expect(nextUrgentTab(active, (id) => statuses[id], (id) => id === c)).toBe(a);
+    statuses[a] = 'running';
+    expect(nextUrgentTab(active, (id) => statuses[id], (id) => id === c)).toBe(c);
   });
 });

@@ -264,9 +264,11 @@ export class Deck {
     this.edit(model.setGroupSleeping(this.rail, groupId, true));
   }
 
-  /** Puts every awake tab except the currently visible one to sleep. */
+  /** Puts every awake, unpinned tab except the currently visible one to sleep. */
   sleepInactive(): void {
-    const awake = this.rail.tabs.filter((tab) => !tab.sleeping && tab.id !== this.rail.activeTab);
+    const awake = this.rail.tabs.filter(
+      (tab) => !tab.sleeping && !tab.pinned && tab.id !== this.rail.activeTab,
+    );
     if (awake.length === 0) return;
     let next = this.rail;
     for (const tab of awake) {
@@ -276,6 +278,41 @@ export class Deck {
       next = model.setTabSleeping(next, tab.id, true);
     }
     this.edit(next);
+  }
+
+  /** Pins or unpins a tab (pinned tabs stay at the top of their group and skip Sleep inactive). */
+  pinTab(id: string, pinned: boolean): void {
+    this.edit(model.setTabPinned(this.rail, id, pinned));
+  }
+
+  /** Opens a fresh tab in the same group and folder with the same configuration. */
+  duplicateTab(id: string): void {
+    const tab = this.rail.tabs.find((candidate) => candidate.id === id);
+    if (!tab) return;
+    this.openTab({
+      agent: tab.agent,
+      folder: tab.folder,
+      group: tab.group,
+      title: tab.agent === 'shell' ? tab.title : undefined,
+      model: tab.model,
+      effort: tab.effort,
+      command: tab.command,
+    });
+  }
+
+  /** Activates the next tab needing attention (waiting → failed → marked finished). */
+  jumpUrgent(): void {
+    const next = model.nextUrgentTab(
+      this.rail,
+      (id) => this.status(id).kind,
+      (id) => Boolean(this.sessions[id]?.marked),
+    );
+    if (next !== null) this.activate(next);
+  }
+
+  /** Opens a folder in File Explorer. */
+  openFolder(folder: string): void {
+    backend.openFolder(folder).catch(ignored('opening the folder'));
   }
 
   /** Wakes a sleeping tab and resumes its saved session. */

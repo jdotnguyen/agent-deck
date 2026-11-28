@@ -80,18 +80,32 @@
       const sleepItem = tab?.sleeping
         ? { label: 'Wake', run: () => deck.wakeTab(id, true) }
         : { label: 'Sleep', run: () => deck.sleepTab(id) };
+      const pinItem = tab?.pinned
+        ? { label: 'Unpin', run: () => deck.pinTab(id, false) }
+        : { label: 'Pin', run: () => deck.pinTab(id, true) };
       return [
         sleepItem,
+        pinItem,
+        { label: 'Duplicate', run: () => deck.duplicateTab(id) },
         ...(!tab?.sleeping ? [{ label: 'Copy output', run: () => deck.copyOutput(id) }] : []),
         rename,
         { label: 'Close tab', run: () => deck.requestClose(id) },
       ];
     }
     const group = deck.rail.groups.find((candidate) => candidate.id === id);
+    const repoPath = group?.repo ?? null;
     const folderItems =
-      group?.repo == null
+      repoPath == null
         ? [{ label: 'Set folder…', run: () => void pickGroupFolder(id) }]
         : [
+            { label: 'Open in Explorer', run: () => deck.openFolder(repoPath) },
+            {
+              label: 'Copy folder path',
+              run: () => {
+                void navigator.clipboard.writeText(repoPath).catch(() => {});
+                deck.terminals.focus();
+              },
+            },
             { label: 'Change folder…', run: () => void pickGroupFolder(id) },
             {
               label: 'Clear folder',
@@ -189,6 +203,13 @@
 
   const insertsGroup = (before: string | null) =>
     target?.kind === 'group' && target.before === before;
+
+  const urgentCount = $derived(
+    deck.rail.tabs.filter((tab) => {
+      const kind = deck.status(tab.id).kind;
+      return kind === 'waiting' || kind === 'failed' || (deck.sessions[tab.id]?.marked && kind === 'finished');
+    }).length,
+  );
 </script>
 
 <div class="head">
@@ -222,6 +243,17 @@
     onclick={hide}>«</button
   >
 </div>
+
+{#if urgentCount > 0}
+  <button
+    type="button"
+    class="urgent-jump"
+    title="Jump to next tab needing attention (Ctrl+Shift+U)"
+    onclick={() => deck.jumpUrgent()}
+  >
+    {urgentCount} {urgentCount === 1 ? 'tab needs attention' : 'tabs need attention'}
+  </button>
+{/if}
 
 {#if deck.loadError}
   <p class="error" role="alert">Could not load the saved tabs: {deck.loadError}</p>
@@ -375,6 +407,23 @@
   .head .new-tab {
     flex: 1;
     min-width: 0;
+  }
+
+  .urgent-jump {
+    margin: 0 6px 6px;
+    padding: 4px 8px;
+    border: 1px solid #6b5324;
+    border-radius: 4px;
+    background: #2f2614;
+    color: #ffd37a;
+    font: inherit;
+    font-size: 11px;
+    font-weight: 600;
+    text-align: center;
+  }
+
+  .urgent-jump:hover {
+    background: #3d3119;
   }
 
   .error {

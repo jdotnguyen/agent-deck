@@ -84,6 +84,8 @@ export const gitBranches = (folders: string[]) =>
 export const projectActions = (folder: string) =>
   invoke<ProjectAction[]>('project_actions', { folder });
 
+export const openFolder = (folder: string) => invoke<void>('open_folder', { folder });
+
 export const lastConversation = (agent: Agent, folder: string) =>
   invoke<Conversation | null>('last_conversation', { agent, folder });
 

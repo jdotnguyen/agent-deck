@@ -150,6 +150,7 @@ function reply(command: string, args: Record<string, unknown>): unknown {
     case 'terminal_resize':
     case 'terminal_stop':
     case 'tab_opened':
+    case 'open_folder':
     case 'usage_picker_opened':
       return null;
     default:

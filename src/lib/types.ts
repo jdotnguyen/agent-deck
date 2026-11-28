@@ -31,6 +31,8 @@ export interface Tab {
   command: string | null;
   /** True when put to sleep (CLI stopped, kept in rail to resume on click). */
   sleeping?: boolean;
+  /** True when pinned at the top of its group and exempt from Sleep inactive. */
+  pinned?: boolean;
 }
 
 /** The groups and tabs, in rail order: groups, then each group's tabs. */

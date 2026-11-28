@@ -132,6 +132,15 @@ pub fn project_actions(folder: PathBuf) -> Result<Vec<Action>, String> {
     actions_in(&file, &folder).map_err(|error| format!("{}: {error}", file.display()))
 }
 
+#[tauri::command]
+pub fn open_folder(folder: PathBuf) -> Result<(), String> {
+    std::process::Command::new("explorer")
+        .arg(&folder)
+        .spawn()
+        .map(|_| ())
+        .map_err(|error| format!("could not open {}: {error}", folder.display()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

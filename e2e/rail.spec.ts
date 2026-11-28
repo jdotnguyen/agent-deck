@@ -338,3 +338,45 @@ test('displays git branch pill on foldered groups and persists alert mute toggle
   await expect(unmute).toHaveAttribute('aria-pressed', 'true');
   expect(await page.evaluate(() => localStorage.getItem('agent-deck:muted'))).toBe('1');
 });
+
+test('Ctrl+Shift+U jumps to urgent tab, pinning protects from Sleep inactive, Ctrl+Shift+D duplicates, and group folder quick actions work', async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+
+  // Waiting tab `three` shows attention badge; Ctrl+Shift+U jumps straight to it.
+  await page.evaluate(() =>
+    window.backend.status({ tab: 'three', status: { kind: 'waiting' }, marked: true }),
+  );
+  const badge = page.getByRole('button', { name: /1 tab needs attention/ });
+  await expect(badge).toBeVisible();
+  await page.keyboard.press('Control+Shift+U');
+  await expect(tabRow(page, 'three').locator('.main')).toHaveAttribute('aria-current', 'page');
+
+  // Pin tab `two`: moves to top of `js-fps` and stays awake when Sleep inactive runs.
+  await tabRow(page, 'two').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Pin' }).click();
+  await expect(tabRow(page, 'two').locator('.pin')).toBeVisible();
+  expect(await tabsOf(page, 'js-fps')).toEqual(['two', 'one']);
+
+  await page.keyboard.press('Control+k');
+  await page.getByRole('textbox', { name: /Search tabs/ }).fill('Sleep inactive');
+  await page.keyboard.press('Enter');
+  await expect(tabRow(page, 'one').locator('[data-status="sleeping"]')).toBeVisible();
+  await expect(tabRow(page, 'two').locator('[data-status="sleeping"]')).toHaveCount(0);
+
+  // Duplicate active tab `three` with Ctrl+Shift+D.
+  await page.keyboard.press('Control+Shift+D');
+  await expect.poll(async () => (await tabsOf(page, 'agent-deck')).length).toBe(2);
+
+  // Group folder quick actions: Open in Explorer & Copy folder path.
+  await menu(page, 'js-fps', 'Open in Explorer');
+  await expect
+    .poll(async () => (await calls(page, 'open_folder')).at(-1))
+    .toEqual({ folder: FPS });
+  await menu(page, 'js-fps', 'Copy folder path');
+  await expect
+    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+    .toBe(FPS);
+});
