@@ -306,8 +306,17 @@ pub struct Settings {
     pub low_quota: u8,
     /// Context fill, in percent, from which the HUD recommends clearing the conversation.
     pub clear_at: u8,
+    /// Quick-command snippets shown in the session HUD.
+    pub snippets: Vec<Snippet>,
     /// Scrollback lines kept per tab.
     pub scrollback: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Snippet {
+    pub label: String,
+    pub command: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -349,6 +358,7 @@ impl Default for Settings {
             programs: AgentPrograms::default(),
             low_quota: 90,
             clear_at: 75,
+            snippets: vec![Snippet { label: "/compact".into(), command: "/compact".into() }],
             scrollback: 5_000,
         }
     }

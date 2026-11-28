@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import CommandPalette from './lib/components/CommandPalette.svelte';
   import Dialog from './lib/components/Dialog.svelte';
   import Picker from './lib/components/Picker.svelte';
   import Rail from './lib/components/Rail.svelte';
@@ -12,6 +13,7 @@
   const deck = new Deck();
 
   let railHidden = $state(false);
+  let paletteOpen = $state(false);
   const urgent = $derived(mostUrgent(deck.rail.tabs.map((tab) => deck.status(tab.id).kind)));
 
   onMount(() => deck.boot());
@@ -20,10 +22,11 @@
   function shortcut(event: KeyboardEvent) {
     if (!event.ctrlKey || event.altKey || event.metaKey) return;
     // A dialog has the keyboard to itself.
-    if (deck.question || deck.picker) return;
+    if (deck.question || deck.picker || paletteOpen) return;
     const key = event.key.toLowerCase();
     let action: () => void;
     if (key === 'tab') action = () => deck.cycle(event.shiftKey ? -1 : 1);
+    else if (!event.shiftKey && key === 'k') action = () => (paletteOpen = true);
     else if (event.shiftKey && key === 't') action = () => deck.openPicker();
     else if (event.shiftKey && key === 'w') {
       action = () => {
@@ -92,6 +95,20 @@
 
 {#if deck.picker}
   <Picker {deck} from={deck.picker.folder} group={deck.picker.group} />
+{/if}
+
+{#if paletteOpen}
+  <CommandPalette
+    {deck}
+    toggleRail={() => {
+      railHidden = !railHidden;
+      deck.terminals.focus();
+    }}
+    close={() => {
+      paletteOpen = false;
+      deck.terminals.focus();
+    }}
+  />
 {/if}
 
 <style>

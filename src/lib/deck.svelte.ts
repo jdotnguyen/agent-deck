@@ -251,14 +251,21 @@ export class Deck {
     }
   }
 
+  /** Sends a slash command or snippet to `id`'s terminal and refocuses it. */
+  sendCommand(id: string, command: string): void {
+    const trimmed = command.trim();
+    if (!trimmed) return;
+    backend.writeTerminal(id, `${trimmed}\r`).catch(ignored('sending a command'));
+    this.terminals.focus();
+  }
+
   /** Sends the agent's native clear/reset command to the tab's terminal. */
   clearTab(id: string): void {
     const tab = this.rail.tabs.find((candidate) => candidate.id === id);
     if (!tab) return;
     const command = clearCommand(tab.agent);
     if (!command) return;
-    backend.writeTerminal(id, `${command}\r`).catch(ignored('clearing the conversation'));
-    this.terminals.focus();
+    this.sendCommand(id, command);
   }
 
   /**
@@ -313,8 +320,8 @@ export class Deck {
   }
 
   /** Opens the new-tab picker, from a group or from the visible tab's. */
-  openPicker(group: string | null = null): void {
-    this.picker = { folder: model.startFolder(this.rail, group), group };
+  openPicker(group: string | null = null, folder: string | null = null): void {
+    this.picker = { folder: folder ?? model.startFolder(this.rail, group), group };
   }
 
   /**

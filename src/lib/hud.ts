@@ -1,8 +1,9 @@
 // Pure formatting and threshold rules for the session HUD bar.
 
-import type { Agent } from './types.ts';
+import type { Agent, Snippet } from './types.ts';
 
 export const DEFAULT_CLEAR_AT = 75;
+export const DEFAULT_SNIPPETS: Snippet[] = [{ label: '/compact', command: '/compact' }];
 
 /** Formats a token count compactly: `850`, `132k`, `1.0M`. */
 export function formatTokens(tokens: number): string {

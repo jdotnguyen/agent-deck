@@ -73,6 +73,7 @@ pub struct PageSettings {
     pub scrollback: u32,
     pub low_quota: u8,
     pub clear_at: u8,
+    pub snippets: Vec<state::Snippet>,
 }
 
 impl Sessions {
@@ -130,6 +131,7 @@ impl Sessions {
                 scrollback: self.0.settings.scrollback,
                 low_quota: self.0.settings.low_quota,
                 clear_at: self.0.settings.clear_at,
+                snippets: self.0.settings.snippets.clone(),
             },
         })
     }

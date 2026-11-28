@@ -7,6 +7,7 @@
     contextLevel,
     contextPercent,
     DEFAULT_CLEAR_AT,
+    DEFAULT_SNIPPETS,
     formatTokens,
     resolveHudModelEffort,
   } from '../hud.ts';
@@ -39,6 +40,7 @@
   );
   const level = $derived(contextLevel(percent, clearAt));
   const command = $derived(tab ? clearCommand(tab.agent) : null);
+  const snippets = $derived(deck.settings.snippets ?? DEFAULT_SNIPPETS);
   const canClear = $derived(tab !== null && command !== null && deck.running(tab.id));
 </script>
 
@@ -69,6 +71,17 @@
           <span class="cue" role="status">Clear recommended</span>
         {/if}
       {/if}
+      {#each snippets as snippet (snippet.label)}
+        <button
+          type="button"
+          class="clear"
+          disabled={!canClear}
+          title={`Send ${snippet.command} to this terminal`}
+          onclick={() => deck.sendCommand(tab.id, snippet.command)}
+        >
+          {snippet.label}
+        </button>
+      {/each}
       {#if command}
         <button
           type="button"

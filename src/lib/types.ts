@@ -68,6 +68,11 @@ export type TerminalEvent =
   /** The agent says the saved conversation does not exist. */
   | { kind: 'resumeFailed' };
 
+export interface Snippet {
+  label: string;
+  command: string;
+}
+
 export interface Settings {
   /** Scrollback lines kept per tab. */
   scrollback: number;
@@ -75,6 +80,8 @@ export interface Settings {
   lowQuota: number;
   /** Context fill, in percent, from which the HUD recommends clearing. */
   clearAt?: number;
+  /** Quick-command snippets shown in the session HUD. */
+  snippets?: Snippet[];
 }
 
 /** Live model, effort, and context-window usage for a tab. */

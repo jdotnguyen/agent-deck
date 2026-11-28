@@ -93,7 +93,12 @@ test('shows agent, model, effort, and live context meter across Claude, Codex, A
   await expect(hud(page)).toContainText('156k / 200k (78%)');
   await expect(hud(page).getByRole('status')).toHaveText('Clear recommended');
 
-  // Clicking /clear sends `/clear\r` to Claude's terminal.
+  // Clicking /compact snippet writes `/compact\r`, and /clear writes `/clear\r`.
+  await hud(page).getByRole('button', { name: '/compact' }).click();
+  await expect
+    .poll(async () => (await calls(page, 'terminal_write')).at(-1))
+    .toEqual({ tab: 't-claude', data: '/compact\r' });
+
   await hud(page).getByRole('button', { name: '/clear' }).click();
   await expect
     .poll(async () => (await calls(page, 'terminal_write')).at(-1))
