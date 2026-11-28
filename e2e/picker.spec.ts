@@ -538,3 +538,23 @@ test('Enter does not start past a warning that was not shown yet', async ({ page
   await page.keyboard.press('Enter');
   expect((await newSession(page)).tab).toMatchObject({ agent: 'claude' });
 });
+
+test('group remembers its preferred agent, model, and effort and preselects them in Picker', async ({
+  page,
+}) => {
+  await open(page, scenario());
+  await groupBox(page, 'js-fps').getByRole('button', { name: 'New tab in js-fps' }).click();
+  await expect(dialog(page).locator('input[name="agent"]:checked')).toHaveCount(1);
+  // Codex is suggested globally, but we pick Claude Code + sonnet + high for js-fps.
+  await agent(page, 'Claude Code').check();
+  await model(page).selectOption('sonnet');
+  await effort(page).selectOption('high');
+  await startButton(page).click();
+  await newSession(page);
+
+  // Opening + on js-fps again preselects Claude Code, sonnet, high despite Codex being suggested.
+  await groupBox(page, 'js-fps').getByRole('button', { name: 'New tab in js-fps' }).click();
+  await expect(agent(page, 'Claude Code')).toBeChecked();
+  await expect(model(page)).toHaveValue('sonnet');
+  await expect(effort(page)).toHaveValue('high');
+});

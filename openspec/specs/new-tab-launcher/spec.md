@@ -96,3 +96,10 @@ Every choice in the picker SHALL be reachable with the keyboard alone, and Enter
 #### Scenario: Quick start
 - **WHEN** the user opens the picker and presses Enter straight away
 - **THEN** a tab starts with the suggested agent in the preselected repo, using the CLI's own defaults
+
+### Requirement: Groups remember their preferred agent, model, and effort
+Opening an agent tab in a group SHALL record that agent, model, and effort as the group's defaults. When the new-tab picker opens for that group (or the user switches the Group field to it), the picker SHALL preselect the group's default agent (if installed), model, and effort.
+
+#### Scenario: Picker preselects the group's remembered defaults
+- **WHEN** the user opens a Claude Code tab with model `sonnet` and effort `high` in group `js-fps`, and later clicks `+` on `js-fps`
+- **THEN** the picker opens with Claude Code, model `sonnet`, and effort `high` preselected even when another agent has more quota room

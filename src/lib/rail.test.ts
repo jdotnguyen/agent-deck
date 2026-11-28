@@ -21,6 +21,8 @@ import {
   setCollapsed,
   setGroupColor,
   setGroupRepo,
+  setGroupSleeping,
+  setTabSleeping,
   tabAt,
   tabsIn,
   type NewTab,
@@ -74,7 +76,16 @@ describe('Tabs belong to groups', () => {
   test('First tab in a repo', () => {
     const { rail, tabs } = opened(claude(DECK));
     expect(rail.groups).toEqual([
-      { id: tabs[0].group, name: 'agent-deck', color: null, collapsed: false, repo: DECK },
+      {
+        id: tabs[0].group,
+        name: 'agent-deck',
+        color: null,
+        collapsed: false,
+        repo: DECK,
+        defaultAgent: 'claude',
+        defaultModel: null,
+        defaultEffort: null,
+      },
     ]);
     expect(rail.activeTab).toBe(tabs[0].id);
   });
@@ -348,5 +359,48 @@ describe('Recent project folders', () => {
 
     const explicit = railFromState({ ...legacy, recentFolders: ['D:\\only', 'D:\\only\\'] }, ids());
     expect(explicit.recentFolders).toEqual(['D:\\only']);
+  });
+});
+
+describe('Sleeping tabs and group defaults', () => {
+  test('setTabSleeping and setGroupSleeping toggle sleeping state cleanly', () => {
+    const { rail, tabs } = opened(claude(FPS), codex(FPS), claude(DECK));
+    const slept = setTabSleeping(rail, tabs[0].id, true);
+    expect(slept.tabs[0].sleeping).toBe(true);
+    expect(setTabSleeping(slept, tabs[0].id, true)).toBe(slept);
+
+    const groupSlept = setGroupSleeping(slept, tabs[0].group, true);
+    expect(groupSlept.tabs[0].sleeping).toBe(true);
+    expect(groupSlept.tabs[1].sleeping).toBe(true);
+    expect(groupSlept.tabs[2].sleeping).toBe(false);
+    expect(setGroupSleeping(groupSlept, tabs[0].group, true)).toBe(groupSlept);
+
+    const woken = setTabSleeping(groupSlept, tabs[0].id, false);
+    expect(woken.tabs[0].sleeping).toBe(false);
+  });
+
+  test('opening an agent tab records group defaults while shell tabs leave them alone', () => {
+    const { rail, tabs, newId } = opened({
+      agent: 'claude',
+      folder: FPS,
+      model: 'sonnet',
+      effort: 'high',
+    });
+    expect(rail.groups[0]).toMatchObject({
+      defaultAgent: 'claude',
+      defaultModel: 'sonnet',
+      defaultEffort: 'high',
+    });
+
+    const withShell = addTab(
+      rail,
+      { agent: 'shell', folder: FPS, group: tabs[0].group, command: 'npm run dev' },
+      newId,
+    ).rail;
+    expect(withShell.groups[0]).toMatchObject({
+      defaultAgent: 'claude',
+      defaultModel: 'sonnet',
+      defaultEffort: 'high',
+    });
   });
 });

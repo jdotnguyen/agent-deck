@@ -71,7 +71,13 @@
 
   function menuItems({ kind, id }: Subject) {
     const rename = { label: 'Rename', run: () => (renaming = { kind, id }) };
-    if (kind === 'tab') return [rename, { label: 'Close tab', run: () => deck.requestClose(id) }];
+    if (kind === 'tab') {
+      const tab = deck.rail.tabs.find((candidate) => candidate.id === id);
+      const sleepItem = tab?.sleeping
+        ? { label: 'Wake', run: () => deck.wakeTab(id, true) }
+        : { label: 'Sleep', run: () => deck.sleepTab(id) };
+      return [sleepItem, rename, { label: 'Close tab', run: () => deck.requestClose(id) }];
+    }
     const group = deck.rail.groups.find((candidate) => candidate.id === id);
     const folderItems =
       group?.repo == null
@@ -86,8 +92,10 @@
               },
             },
           ];
+    const hasAwake = model.tabsIn(deck.rail, id).some((tab) => !tab.sleeping);
     return [
       { label: 'New tab', run: () => deck.openPicker(id) },
+      ...(hasAwake ? [{ label: 'Sleep group', run: () => deck.sleepGroup(id) }] : []),
       ...folderItems,
       rename,
       { label: 'Delete group', run: () => deck.requestDeleteGroup(id) },

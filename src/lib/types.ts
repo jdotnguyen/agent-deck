@@ -11,6 +11,10 @@ export interface Group {
   collapsed: boolean;
   /** The repo whose new tabs join this group; null for a group created empty. */
   repo: string | null;
+  /** Preferred agent, model, and effort remembered for new tabs in this group. */
+  defaultAgent?: Agent | null;
+  defaultModel?: string | null;
+  defaultEffort?: string | null;
 }
 
 export interface Tab {
@@ -25,6 +29,8 @@ export interface Tab {
   effort: string | null;
   /** The command line of a shell tab's project action. */
   command: string | null;
+  /** True when put to sleep (CLI stopped, kept in rail to resume on click). */
+  sleeping?: boolean;
 }
 
 /** The groups and tabs, in rail order: groups, then each group's tabs. */
@@ -38,7 +44,7 @@ export interface Rail {
 }
 
 export type Status =
-  | { kind: 'starting' | 'running' | 'waiting' | 'finished' | 'ended' }
+  | { kind: 'starting' | 'running' | 'waiting' | 'finished' | 'ended' | 'sleeping' }
   | { kind: 'failed'; code: number };
 
 export type StatusKind = Status['kind'];

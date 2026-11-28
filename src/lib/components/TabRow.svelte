@@ -24,7 +24,7 @@
   const active = $derived(deck.rail.activeTab === tab.id);
 </script>
 
-<div class="tab" class:active class:marked={session?.marked}>
+<div class="tab" class:active class:marked={session?.marked} class:sleeping={tab.sleeping}>
   {#if renaming}
     <div class="main">
       <AgentIcon agent={tab.agent} />
@@ -78,6 +78,10 @@
 
   .marked .title {
     font-weight: 700;
+  }
+
+  .sleeping {
+    opacity: 0.65;
   }
 
   .main {

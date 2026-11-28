@@ -249,6 +249,7 @@ mod tests {
             command: None,
             session_id: Some(session_id.into()),
             restore: true,
+            sleeping: false,
             process: None,
         }
     }

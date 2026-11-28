@@ -80,13 +80,18 @@ export function railFromState(
   state: Omit<Rail, 'recentFolders'> & { recentFolders?: string[] },
   newId: () => string,
 ): Rail {
-  const groups = state.groups.map(({ id, name, color, collapsed, repo }) => ({
-    id,
-    name,
-    color: color ?? null,
-    collapsed: collapsed ?? false,
-    repo: repo ?? null,
-  }));
+  const groups = state.groups.map(
+    ({ id, name, color, collapsed, repo, defaultAgent, defaultModel, defaultEffort }) => ({
+      id,
+      name,
+      color: color ?? null,
+      collapsed: collapsed ?? false,
+      repo: repo ?? null,
+      defaultAgent: defaultAgent ?? null,
+      defaultModel: defaultModel ?? null,
+      defaultEffort: defaultEffort ?? null,
+    }),
+  );
   const tabs = state.tabs.map((tab): Tab => {
     let group = tab.group;
     if (!groups.some((candidate) => candidate.id === group)) {
@@ -101,6 +106,7 @@ export function railFromState(
       model: tab.model ?? null,
       effort: tab.effort ?? null,
       command: tab.command ?? null,
+      sleeping: tab.sleeping ?? false,
     };
   });
   const rail: Rail = { groups, tabs, activeTab: state.activeTab ?? null, recentFolders: [] };
@@ -132,7 +138,16 @@ function groupForRepo(groups: Group[], folder: string, newId: () => string): str
   const key = folderKey(folder);
   const found = groups.find((group) => group.repo !== null && folderKey(group.repo) === key);
   if (found) return found.id;
-  const group = { id: newId(), name: repoName(folder), color: null, collapsed: false, repo: folder };
+  const group: Group = {
+    id: newId(),
+    name: repoName(folder),
+    color: null,
+    collapsed: false,
+    repo: folder,
+    defaultAgent: null,
+    defaultModel: null,
+    defaultEffort: null,
+  };
   groups.push(group);
   return group.id;
 }
@@ -166,9 +181,23 @@ export function addTab(rail: Rail, spec: NewTab, newId: () => string): { rail: R
     model: spec.model ?? null,
     effort: spec.effort ?? null,
     command: spec.command ?? null,
+    sleeping: false,
   };
+  const updatedGroups =
+    spec.agent === 'shell'
+      ? groups
+      : groups.map((candidate) =>
+          candidate.id === group
+            ? {
+                ...candidate,
+                defaultAgent: spec.agent,
+                defaultModel: spec.model ?? null,
+                defaultEffort: spec.effort ?? null,
+              }
+            : candidate,
+        );
   const next: Rail = {
-    groups,
+    groups: updatedGroups,
     tabs: [...rail.tabs, tab],
     activeTab: tab.id,
     recentFolders: recordRecentFolder(rail.recentFolders, spec.folder),
@@ -182,7 +211,16 @@ export function createGroup(
   name: string,
   newId: () => string,
 ): { rail: Rail; group: Group } {
-  const group = { id: newId(), name, color: null, collapsed: false, repo: null };
+  const group: Group = {
+    id: newId(),
+    name,
+    color: null,
+    collapsed: false,
+    repo: null,
+    defaultAgent: null,
+    defaultModel: null,
+    defaultEffort: null,
+  };
   return { rail: { ...rail, groups: [...rail.groups, group] }, group };
 }
 
@@ -234,6 +272,25 @@ export function renameTab(rail: Rail, id: string, title: string): Rail {
 export function setActive(rail: Rail, id: string): Rail {
   if (id === rail.activeTab || !rail.tabs.some((tab) => tab.id === id)) return rail;
   return { ...rail, activeTab: id };
+}
+
+export function setTabSleeping(rail: Rail, id: string, sleeping: boolean): Rail {
+  const tab = rail.tabs.find((candidate) => candidate.id === id);
+  if (!tab || Boolean(tab.sleeping) === sleeping) return rail;
+  return {
+    ...rail,
+    tabs: rail.tabs.map((candidate) => (candidate === tab ? { ...tab, sleeping } : candidate)),
+  };
+}
+
+export function setGroupSleeping(rail: Rail, groupId: string, sleeping: boolean): Rail {
+  let changed = false;
+  const tabs = rail.tabs.map((tab) => {
+    if (tab.group !== groupId || Boolean(tab.sleeping) === sleeping) return tab;
+    changed = true;
+    return { ...tab, sleeping };
+  });
+  return changed ? { ...rail, tabs } : rail;
 }
 
 /** The tab `step` places after the visible one in rail order, wrapping round. */

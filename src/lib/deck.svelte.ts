@@ -41,7 +41,8 @@ export interface Question {
  */
 export const RESTORE_PACE_MS = 1_500;
 
-const NEW_SESSION: Session ={ status: { kind: 'starting' }, marked: false, problem: null };
+const NEW_SESSION: Session = { status: { kind: 'starting' }, marked: false, problem: null };
+const SLEEPING_SESSION: Session = { status: { kind: 'sleeping' }, marked: false, problem: null };
 
 /** Reports a backend call that failed and leaves the app as it was. */
 const ignored = (what: string) => (error: unknown) => console.warn(`${what} failed:`, error);
@@ -121,7 +122,9 @@ export class Deck {
       this.settings = app.settings;
       this.terminals.scrollback = app.settings.scrollback;
       this.rail = model.railFromState(app.state, () => crypto.randomUUID());
-      for (const tab of this.rail.tabs) this.sessions[tab.id] ??= { ...NEW_SESSION };
+      for (const tab of this.rail.tabs) {
+        this.sessions[tab.id] ??= tab.sleeping ? { ...SLEEPING_SESSION } : { ...NEW_SESSION };
+      }
       this.loaded = true;
       // Let the HUD bar render before measuring the terminal pane for restored sessions.
       await tick();
@@ -157,7 +160,7 @@ export class Deck {
   /** Whether closing the tab would end a program. */
   running(tab: string): boolean {
     const { kind } = this.status(tab);
-    return kind !== 'ended' && kind !== 'failed';
+    return kind !== 'ended' && kind !== 'failed' && kind !== 'sleeping';
   }
 
   /** Makes an edit to the rail, saves it, and shows the tab it makes visible. */
@@ -169,10 +172,62 @@ export class Deck {
     if (next.activeTab !== shown) this.showActive();
   }
 
-  /** Shows a tab and gives its terminal the keyboard. */
+  /** Shows a tab and gives its terminal the keyboard, waking it if sleeping. */
   activate(tab: string): void {
+    const target = this.rail.tabs.find((candidate) => candidate.id === tab);
+    if (target?.sleeping) {
+      this.wakeTab(tab, true);
+      return;
+    }
     if (tab === this.rail.activeTab) this.terminals.focus();
     else this.edit(model.setActive(this.rail, tab));
+  }
+
+  /** Puts a running tab to sleep: stops its CLI and frees xterm while keeping its session. */
+  sleepTab(id: string): void {
+    const tab = this.rail.tabs.find((candidate) => candidate.id === id);
+    if (!tab || tab.sleeping) return;
+    this.end(id);
+    this.terminals.remove(id);
+    this.sessions[id] = { ...SLEEPING_SESSION };
+    this.edit(model.setTabSleeping(this.rail, id, true));
+  }
+
+  /** Puts every awake tab in `groupId` to sleep. */
+  sleepGroup(groupId: string): void {
+    const awake = model.tabsIn(this.rail, groupId).filter((tab) => !tab.sleeping);
+    if (awake.length === 0) return;
+    for (const tab of awake) {
+      this.end(tab.id);
+      this.terminals.remove(tab.id);
+      this.sessions[tab.id] = { ...SLEEPING_SESSION };
+    }
+    this.edit(model.setGroupSleeping(this.rail, groupId, true));
+  }
+
+  /** Puts every awake tab except the currently visible one to sleep. */
+  sleepInactive(): void {
+    const awake = this.rail.tabs.filter((tab) => !tab.sleeping && tab.id !== this.rail.activeTab);
+    if (awake.length === 0) return;
+    let next = this.rail;
+    for (const tab of awake) {
+      this.end(tab.id);
+      this.terminals.remove(tab.id);
+      this.sessions[tab.id] = { ...SLEEPING_SESSION };
+      next = model.setTabSleeping(next, tab.id, true);
+    }
+    this.edit(next);
+  }
+
+  /** Wakes a sleeping tab and resumes its saved session. */
+  wakeTab(id: string, activate = false): void {
+    const tab = this.rail.tabs.find((candidate) => candidate.id === id);
+    if (!tab || !tab.sleeping) return;
+    let next = model.setTabSleeping(this.rail, id, false);
+    if (activate) next = model.setActive(next, id);
+    this.edit(next);
+    void this.start(id, false);
+    if (activate) this.terminals.focus();
   }
 
   /** Moves to the next or previous tab in the rail. */
@@ -183,7 +238,8 @@ export class Deck {
 
   private showActive(): void {
     const tab = this.rail.activeTab;
-    this.terminals.show(tab);
+    const active = tab === null ? null : (this.rail.tabs.find((candidate) => candidate.id === tab) ?? null);
+    this.terminals.show(active?.sleeping ? null : tab);
     backend.tabOpened(tab).catch(ignored('reporting the visible tab'));
     if (tab !== null && !this.telemetry[tab]) {
       backend

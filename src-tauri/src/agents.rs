@@ -854,6 +854,7 @@ mod tests {
             command: None,
             session_id: None,
             restore: true,
+            sleeping: false,
             process: None,
         }
     }

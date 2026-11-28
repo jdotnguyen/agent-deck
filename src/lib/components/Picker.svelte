@@ -122,6 +122,18 @@
     }
   }
 
+  function applyGroupDefaults(groupId: string, available: AgentOptions[]) {
+    const chosenGroup = deck.rail.groups.find((candidate) => candidate.id === groupId);
+    const preferred = chosenGroup?.defaultAgent;
+    if (!preferred || preferred === 'shell') return;
+    if (!available.find((candidate) => candidate.agent === preferred)?.installed) return;
+    chosen = preferred;
+    picks[preferred] = {
+      model: chosenGroup.defaultModel ?? '',
+      effort: chosenGroup.defaultEffort ?? '',
+    };
+  }
+
   async function load() {
     backend.usagePickerOpened().catch((error: unknown) => console.warn(error));
     // The listed spelling of the folder, so that the list shows it as chosen.
@@ -137,6 +149,7 @@
         : (await ask('read the usage limits', backend.usageAdvice(first, null), null))?.best;
     suggested = best ?? null;
     preset = best ?? first;
+    if (targetGroup !== '') applyGroupDefaults(targetGroup, agents);
     ready = true;
   }
 
@@ -207,6 +220,7 @@
 
   function pickGroup() {
     const chosenGroup = deck.rail.groups.find((candidate) => candidate.id === targetGroup);
+    if (targetGroup !== '') applyGroupDefaults(targetGroup, options);
     const path = chosenGroup?.repo;
     if (!path) return;
     const listed = folders.find((candidate) => folderKey(candidate.path) === folderKey(path));

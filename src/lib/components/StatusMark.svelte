@@ -10,6 +10,7 @@
     waiting: { label: 'waiting for you', glyph: '!' },
     finished: { label: 'finished', glyph: '✓' },
     ended: { label: 'ended', glyph: '' },
+    sleeping: { label: 'sleeping', glyph: 'z' },
     failed: { label: 'failed', glyph: '✕' },
   };
 </script>
@@ -64,6 +65,11 @@
     margin: 3px;
     border-radius: 1px;
     background: #6b7482;
+  }
+
+  .sleeping {
+    background: #3b4454;
+    color: #b5c0d0;
   }
 
   .failed {

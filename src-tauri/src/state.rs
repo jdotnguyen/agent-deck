@@ -91,6 +91,13 @@ pub struct Group {
     /// The repo whose new tabs join this group, kept when the group is
     /// renamed. `None` for a group the user created empty.
     pub repo: Option<PathBuf>,
+    /// Preferred agent, model, and effort remembered for new tabs in this group.
+    #[serde(default)]
+    pub default_agent: Option<Agent>,
+    #[serde(default)]
+    pub default_model: Option<String>,
+    #[serde(default)]
+    pub default_effort: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -113,6 +120,10 @@ pub struct Tab {
     /// has ended it.
     #[serde(default = "restore_by_default")]
     pub restore: bool,
+    /// True when the user put the tab to sleep: kept in the rail without
+    /// spawning its CLI until woken.
+    #[serde(default)]
+    pub sleeping: bool,
     /// The program now running in the tab, for the boot sweep.
     pub process: Option<ProcessIdentity>,
 }
@@ -248,10 +259,12 @@ pub fn restore_plan(saved: State, can_resume: impl Fn(&Tab, &str) -> bool) -> Re
     let active_tab = from
         .iter()
         .chain(before.iter().rev())
-        .find(|tab| tab.restore)
+        .find(|tab| tab.restore && !tab.sleeping)
+        .or_else(|| from.iter().chain(before.iter().rev()).find(|tab| tab.restore))
         .map(|tab| tab.id.clone());
 
-    let mut restored: Vec<&Tab> = order.into_iter().filter(|tab| tab.restore).collect();
+    let mut restored: Vec<&Tab> =
+        order.into_iter().filter(|tab| tab.restore && !tab.sleeping).collect();
     // Stable: moves the visible tab to the front and keeps the rest in order.
     restored.sort_by_key(|tab| Some(&tab.id) != active_tab.as_ref());
     let starts = restored
@@ -605,6 +618,9 @@ mod tests {
             color: None,
             collapsed: false,
             repo: Some(PathBuf::from(format!(r"C:\repos\{id}"))),
+            default_agent: None,
+            default_model: None,
+            default_effort: None,
         }
     }
 
@@ -621,6 +637,7 @@ mod tests {
             command: None,
             session_id: Some(format!("session-{id}")),
             restore: true,
+            sleeping: false,
             process: Some(ProcessIdentity { pid: 4000, created: 1, image: "claude.exe".into() }),
         }
     }
@@ -1194,5 +1211,28 @@ mod tests {
         page.recent_folders = vec![PathBuf::from(r"D:\notes")];
         let merged = decoded.with_page_rail(page);
         assert_eq!(merged.recent_folders, vec![PathBuf::from(r"D:\notes")]);
+    }
+
+    #[test]
+    fn sleeping_tabs_stay_in_rail_without_starting_and_group_defaults_round_trip() {
+        let mut sleeping = tab("b", "one");
+        sleeping.sleeping = true;
+        let mut saved = state(&["one"], vec![tab("a", "one"), sleeping], "b");
+        saved.groups[0].default_agent = Some(Agent::Codex);
+        saved.groups[0].default_model = Some("gpt-large".into());
+        saved.groups[0].default_effort = Some("high".into());
+
+        let encoded = serde_json::to_string(&saved).expect("serialize");
+        let decoded: State = serde_json::from_str(&encoded).expect("deserialize");
+        assert_eq!(decoded.groups[0].default_agent, Some(Agent::Codex));
+        assert_eq!(decoded.groups[0].default_model.as_deref(), Some("gpt-large"));
+        assert_eq!(decoded.groups[0].default_effort.as_deref(), Some("high"));
+
+        let plan = restore_plan(decoded, |_, _| true);
+        assert_eq!(ids(&plan.state.tabs), ["a", "b"]);
+        assert!(plan.state.tabs[1].sleeping);
+        assert_eq!(plan.state.active_tab.as_deref(), Some("a"));
+        assert_eq!(plan.starts.len(), 1);
+        assert_eq!(plan.starts[0].tab, "a");
     }
 }

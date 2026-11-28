@@ -291,3 +291,32 @@ test('every group header has a + button that opens the new-tab picker', async ({
   await groupBox(page, 'Scratch').getByRole('button', { name: 'New tab in Scratch' }).click();
   await expect(dialog).toBeVisible();
 });
+
+test('sleep and wake a tab, sleep a group, and close a sleeping tab without confirmation', async ({
+  page,
+}) => {
+  // Sleep tab `two` from its context menu.
+  await tabRow(page, 'two').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Sleep' }).click();
+  await expect(tabRow(page, 'two').locator('[data-status="sleeping"]')).toBeVisible();
+  expect((await calls(page, 'terminal_stop')).at(-1)).toEqual({ tab: 'two' });
+  expect((await saved(page)).tabs.find((tab) => tab.id === 'two')?.sleeping).toBe(true);
+
+  // Clicking sleeping tab `two` wakes and resumes it.
+  await tabRow(page, 'two').click();
+  await expect.poll(async () => (await calls(page, 'session_start')).length).toBe(4);
+  expect((await calls(page, 'session_start')).at(-1)).toMatchObject({
+    tab: { id: 'two', sleeping: false },
+    fresh: false,
+  });
+
+  // Sleep the entire `js-fps` group.
+  await menu(page, 'js-fps', 'Sleep group');
+  await expect(tabRow(page, 'one').locator('[data-status="sleeping"]')).toBeVisible();
+  await expect(tabRow(page, 'two').locator('[data-status="sleeping"]')).toBeVisible();
+
+  // Closing a sleeping tab does not prompt for confirmation.
+  await tabRow(page, 'two').getByRole('button', { name: 'Close Codex' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(tabRow(page, 'two')).toHaveCount(0);
+});
