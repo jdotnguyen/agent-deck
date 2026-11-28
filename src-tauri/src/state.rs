@@ -291,6 +291,8 @@ pub struct Settings {
     pub programs: AgentPrograms,
     /// Use, in percent, from which a limit counts as nearly used up.
     pub low_quota: u8,
+    /// Context fill, in percent, from which the HUD recommends clearing the conversation.
+    pub clear_at: u8,
     /// Scrollback lines kept per tab.
     pub scrollback: u32,
 }
@@ -333,6 +335,7 @@ impl Default for Settings {
             flags: AgentFlags::default(),
             programs: AgentPrograms::default(),
             low_quota: 90,
+            clear_at: 75,
             scrollback: 5_000,
         }
     }

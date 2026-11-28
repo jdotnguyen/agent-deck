@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import type { Deck } from '../deck.svelte.ts';
   import Banner from './Banner.svelte';
+  import SessionHud from './SessionHud.svelte';
 
   let { deck }: { deck: Deck } = $props();
 
@@ -12,6 +13,7 @@
 </script>
 
 <div class="pane">
+  <SessionHud {deck} />
   <div class="views" bind:this={views}></div>
   {#if deck.rail.activeTab === null}
     <p class="empty">No tabs open.</p>

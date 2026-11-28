@@ -17,6 +17,7 @@ import type {
   Size,
   StatusUpdate,
   Tab,
+  TabTelemetry,
   TerminalEvent,
 } from './types.ts';
 
@@ -83,8 +84,14 @@ export const lastConversation = (agent: Agent, folder: string) =>
 export const browseFolder = (from: string) =>
   open({ directory: true, defaultPath: from || undefined, title: 'Choose a folder' });
 
+export const tabTelemetry = (tab: string) =>
+  invoke<TabTelemetry | null>('tab_telemetry', { tab });
+
 export const onTabStatus = (hear: (update: StatusUpdate) => void): Promise<UnlistenFn> =>
   listen<StatusUpdate>('tab-status', (event) => hear(event.payload));
+
+export const onTabTelemetry = (hear: (telemetry: TabTelemetry) => void): Promise<UnlistenFn> =>
+  listen<TabTelemetry>('tab-telemetry', (event) => hear(event.payload));
 
 export const onUsageChanged = (hear: (usage: AgentView[]) => void): Promise<UnlistenFn> =>
   listen<AgentView[]>('usage-changed', (event) => hear(event.payload));

@@ -72,6 +72,7 @@ pub struct Loaded {
 pub struct PageSettings {
     pub scrollback: u32,
     pub low_quota: u8,
+    pub clear_at: u8,
 }
 
 impl Sessions {
@@ -128,6 +129,7 @@ impl Sessions {
             settings: PageSettings {
                 scrollback: self.0.settings.scrollback,
                 low_quota: self.0.settings.low_quota,
+                clear_at: self.0.settings.clear_at,
             },
         })
     }
@@ -297,6 +299,13 @@ impl Sessions {
         }
     }
 
+    /// Reads live model/context telemetry for `id` from its local transcript.
+    pub fn read_telemetry(&self, id: &str) -> Option<crate::telemetry::TabTelemetry> {
+        let homes = self.0.homes.as_ref()?;
+        let tab = self.lock().state.tabs.iter().find(|tab| tab.id == id)?.clone();
+        crate::telemetry::read_for_tab(homes, &tab)
+    }
+
     /// The app is closing. The state is written as it stands, every running
     /// session still marked to restore, before the programs are ended; the
     /// exits that follow are not recorded.
@@ -345,6 +354,14 @@ pub fn app_load(sessions: tauri::State<'_, Sessions>) -> Result<Loaded, String> 
 #[tauri::command]
 pub fn state_save(sessions: tauri::State<'_, Sessions>, state: State) {
     sessions.save_rail(state);
+}
+
+#[tauri::command(async)]
+pub fn tab_telemetry(
+    sessions: tauri::State<'_, Sessions>,
+    tab: String,
+) -> Option<crate::telemetry::TabTelemetry> {
+    sessions.read_telemetry(&tab)
 }
 
 /// Starts or restarts a tab's session, ending what ran there before. Output

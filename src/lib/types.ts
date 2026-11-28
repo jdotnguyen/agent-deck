@@ -67,6 +67,17 @@ export interface Settings {
   scrollback: number;
   /** Use, in percent, from which a limit counts as nearly used up. */
   lowQuota: number;
+  /** Context fill, in percent, from which the HUD recommends clearing. */
+  clearAt?: number;
+}
+
+/** Live model, effort, and context-window usage for a tab. */
+export interface TabTelemetry {
+  tab: string;
+  model: string | null;
+  effort: string | null;
+  contextUsed: number | null;
+  contextWindow: number | null;
 }
 
 /** The reply to `app_load`. */
@@ -142,6 +153,7 @@ export interface AgentOptions {
   installed: boolean;
   models: {
     defaultModel: string | null;
+    defaultEffort?: string | null;
     defaultEfforts: string[];
     models: { id: string; name: string; efforts: string[] }[];
   };

@@ -3,6 +3,7 @@
 
 import { tick } from 'svelte';
 import * as backend from './backend.ts';
+import { clearCommand } from './hud.ts';
 import * as model from './rail.ts';
 import { Terminals } from './terminals.ts';
 import type {
@@ -12,6 +13,7 @@ import type {
   Settings,
   Status,
   StatusUpdate,
+  TabTelemetry,
   TerminalEvent,
 } from './types.ts';
 
@@ -47,10 +49,13 @@ const ignored = (what: string) => (error: unknown) => console.warn(`${what} fail
 export class Deck {
   rail = $state.raw<Rail>(model.emptyRail());
   sessions = $state<Record<string, Session>>({});
-  settings = $state.raw<Settings>({ scrollback: 5_000, lowQuota: 90 });
+  telemetry = $state<Record<string, TabTelemetry>>({});
+  settings = $state.raw<Settings>({ scrollback: 5_000, lowQuota: 90, clearAt: 75 });
   usage = $state.raw<AgentView[]>([]);
   /** The model each agent's own settings pick. */
   defaultModels = $state.raw<Partial<Record<Agent, string>>>({});
+  /** The effort each agent's own settings pick. */
+  defaultEfforts = $state.raw<Partial<Record<Agent, string>>>({});
   question = $state.raw<Question | null>(null);
   /** Set while the new-tab picker is open. */
   picker = $state.raw<{ folder: string | null; group: string | null } | null>(null);
@@ -99,10 +104,18 @@ export class Deck {
       this.defaultModels = Object.fromEntries(
         options.map((option) => [option.agent, option.models.defaultModel ?? '']),
       );
+      this.defaultEfforts = Object.fromEntries(
+        options.map((option) => [option.agent, option.models.defaultEffort ?? '']),
+      );
     };
 
     const tabs = async () => {
       listening(await backend.onTabStatus((update) => this.heardStatus(update)));
+      listening(
+        await backend.onTabTelemetry((update) => {
+          if (this.sessions[update.tab]) this.telemetry[update.tab] = update;
+        }),
+      );
       const app = await backend.appLoad();
       if (stopped) return;
       this.settings = app.settings;
@@ -110,6 +123,9 @@ export class Deck {
       this.rail = model.railFromState(app.state, () => crypto.randomUUID());
       for (const tab of this.rail.tabs) this.sessions[tab.id] ??= { ...NEW_SESSION };
       this.loaded = true;
+      // Let the HUD bar render before measuring the terminal pane for restored sessions.
+      await tick();
+      if (stopped) return;
       this.showActive();
       // One at a time: each waits for the one before to print something.
       for (const tab of app.starts) {
@@ -169,6 +185,24 @@ export class Deck {
     const tab = this.rail.activeTab;
     this.terminals.show(tab);
     backend.tabOpened(tab).catch(ignored('reporting the visible tab'));
+    if (tab !== null && !this.telemetry[tab]) {
+      backend
+        .tabTelemetry(tab)
+        .then((value) => {
+          if (value && this.sessions[tab]) this.telemetry[tab] = value;
+        })
+        .catch(() => {});
+    }
+  }
+
+  /** Sends the agent's native clear/reset command to the tab's terminal. */
+  clearTab(id: string): void {
+    const tab = this.rail.tabs.find((candidate) => candidate.id === id);
+    if (!tab) return;
+    const command = clearCommand(tab.agent);
+    if (!command) return;
+    backend.writeTerminal(id, `${command}\r`).catch(ignored('clearing the conversation'));
+    this.terminals.focus();
   }
 
   /**
@@ -318,6 +352,7 @@ export class Deck {
     this.terminals.remove(tab);
     this.picked.delete(tab);
     delete this.sessions[tab];
+    delete this.telemetry[tab];
   }
 
   /** Answers the open question. */

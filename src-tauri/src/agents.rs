@@ -177,6 +177,8 @@ pub struct AgentHomes {
     pub antigravity_history: PathBuf,
     /// `~/.gemini/antigravity-cli/conversations`, a `<id>.db` each.
     pub antigravity_conversations: PathBuf,
+    /// `~/.gemini/antigravity-cli/brain`, a `<id>/.system_generated/logs/transcript.jsonl` each.
+    pub antigravity_brain: PathBuf,
 }
 
 impl AgentHomes {
@@ -188,6 +190,7 @@ impl AgentHomes {
             antigravity_last: antigravity.join("cache").join("last_conversations.json"),
             antigravity_history: antigravity.join("history.jsonl"),
             antigravity_conversations: antigravity.join("conversations"),
+            antigravity_brain: antigravity.join("brain"),
         }
     }
 
@@ -211,18 +214,58 @@ pub fn claude_project_dir(folder: &Path) -> String {
     folder.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect()
 }
 
+/// Claude Code's transcript file for session `id` started in `folder`, if present.
+pub fn claude_transcript_file(projects: &Path, folder: &Path, id: &str) -> Option<PathBuf> {
+    if check_name(id).is_err() || id.contains('/') {
+        return None;
+    }
+    let file = format!("{id}.jsonl");
+    let direct = projects.join(claude_project_dir(folder)).join(&file);
+    if direct.is_file() {
+        return Some(direct);
+    }
+    std::fs::read_dir(projects)
+        .ok()?
+        .flatten()
+        .map(|entry| entry.path().join(&file))
+        .find(|path| path.is_file())
+}
+
 /// Whether Claude Code has a transcript for session `id` started in `folder`:
 /// `projects/<folder>/<id>.jsonl`. As a fallback, because Claude Code shortens
 /// very long folder names, any `projects/*/<id>.jsonl` (ids are UUIDs).
 pub fn claude_has_conversation(projects: &Path, folder: &Path, id: &str) -> bool {
+    claude_transcript_file(projects, folder, id).is_some()
+}
+
+/// Codex's rollout JSONL file for session `id`, if present.
+pub fn codex_transcript_file(sessions: &Path, id: &str) -> Option<PathBuf> {
     if check_name(id).is_err() || id.contains('/') {
-        return false;
+        return None;
     }
-    let file = format!("{id}.jsonl");
-    if projects.join(claude_project_dir(folder)).join(&file).is_file() {
-        return true;
+    let mut files: Vec<(u64, PathBuf)> =
+        rollout_files(sessions, 0).into_iter().map(|file| (modified(&file), file)).collect();
+    files.sort_by_key(|(written, _)| std::cmp::Reverse(*written));
+    // Fast path: Codex names rollout files `rollout-<timestamp>-<id>.jsonl`.
+    if let Some((_, file)) = files
+        .iter()
+        .find(|(_, file)| file.file_name().and_then(OsStr::to_str).is_some_and(|n| n.contains(id)))
+    {
+        return Some(file.clone());
     }
-    std::fs::read_dir(projects).into_iter().flatten().flatten().any(|entry| entry.path().join(&file).is_file())
+    files.into_iter().find_map(|(_, file)| {
+        let session = read_codex_session(&file)?;
+        (session.id == id).then_some(file)
+    })
+}
+
+/// Antigravity's compact transcript JSONL file for conversation `id`, if present.
+pub fn antigravity_transcript_file(brain: &Path, id: &str) -> Option<PathBuf> {
+    if check_name(id).is_err() || id.contains('/') {
+        return None;
+    }
+    let file = brain.join(id).join(".system_generated").join("logs").join("transcript.jsonl");
+    file.is_file().then_some(file)
 }
 
 /// A Codex session, from the first line of its `rollout-*.jsonl` file.
@@ -469,6 +512,8 @@ pub struct ModelChoice {
 pub struct ModelList {
     /// What the CLI's own settings pick, if they say.
     pub default_model: Option<String>,
+    /// What the CLI's own settings pick for effort, if they say.
+    pub default_effort: Option<String>,
     /// The efforts offered while the model is left to the CLI.
     pub default_efforts: Vec<String>,
     pub models: Vec<ModelChoice>,
@@ -478,6 +523,7 @@ pub struct ModelList {
 /// Antigravity's models come from `agy models`, so they are passed in.
 pub fn model_list(home: &Path, agent: Agent, antigravity: &[ModelChoice]) -> ModelList {
     let default_model = default_model(home, agent);
+    let default_effort = default_effort(home, agent, default_model.as_deref());
     let (default_efforts, models) = match agent {
         Agent::Claude => {
             let efforts: Vec<String> = CLAUDE_EFFORTS.map(String::from).into();
@@ -498,7 +544,34 @@ pub fn model_list(home: &Path, agent: Agent, antigravity: &[ModelChoice]) -> Mod
         Agent::Antigravity => (Vec::new(), antigravity.to_vec()),
         Agent::Shell => (Vec::new(), Vec::new()),
     };
-    ModelList { default_model, default_efforts, models }
+    ModelList { default_model, default_effort, default_efforts, models }
+}
+
+/// The effort level the agent's own settings pick.
+pub fn default_effort(home: &Path, agent: Agent, default_model: Option<&str>) -> Option<String> {
+    let effort = match agent {
+        Agent::Claude => {
+            let settings = read_json(&home.join(".claude").join("settings.json"))?;
+            settings
+                .get("effortLevel")
+                .and_then(Value::as_str)
+                .or_else(|| {
+                    let model = default_model?;
+                    settings
+                        .get("modelSettings")?
+                        .get(model)?
+                        .get("effortLevel")?
+                        .as_str()
+                })
+                .map(str::to_owned)
+        }
+        Agent::Codex => codex_config_string(
+            &std::fs::read_to_string(home.join(".codex").join("config.toml")).ok()?,
+            "model_reasoning_effort",
+        ),
+        Agent::Antigravity | Agent::Shell => None,
+    };
+    effort.filter(|effort| !effort.is_empty())
 }
 
 /// The model the agent's own settings pick.
@@ -522,14 +595,19 @@ pub fn default_model(home: &Path, agent: Agent) -> Option<String> {
 
 /// The `model = "..."` line above the first table of Codex's `config.toml`.
 fn codex_config_model(config: &str) -> Option<String> {
+    codex_config_string(config, "model")
+}
+
+/// A top-level `key = "..."` line above the first table of Codex's `config.toml`.
+fn codex_config_string(config: &str, key: &str) -> Option<String> {
     config
         .lines()
         .map(str::trim_start)
         .take_while(|line| !line.starts_with('['))
         .filter_map(|line| {
-            let value = line.strip_prefix("model")?.trim_start().strip_prefix('=')?;
-            let (model, _) = value.trim_start().strip_prefix('"')?.split_once('"')?;
-            Some(model.to_owned())
+            let value = line.strip_prefix(key)?.trim_start().strip_prefix('=')?;
+            let (parsed, _) = value.trim_start().strip_prefix('"')?.split_once('"')?;
+            Some(parsed.to_owned())
         })
         .last()
 }

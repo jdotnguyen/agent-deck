@@ -9,6 +9,7 @@ mod repos;
 mod sessions;
 mod state;
 mod status;
+mod telemetry;
 mod usage;
 
 use tauri::plugin::TauriPlugin;
@@ -42,6 +43,7 @@ fn main() {
             sessions::app_load,
             sessions::state_save,
             sessions::session_start,
+            sessions::tab_telemetry,
             pty::terminal_write,
             pty::terminal_resize,
             pty::terminal_stop,
@@ -141,7 +143,20 @@ fn start_status_events<R: Runtime>(app: &AppHandle<R>, sessions: sessions::Sessi
             None if update.status == status::Status::Finished => sessions.discover(&update.tab),
             None => {}
         }
+        let refresh_telemetry =
+            matches!(update.status, status::Status::Finished | status::Status::Waiting)
+                || update.session_id.is_some();
+        let tab_for_telemetry = update.tab.clone();
         let _ = handle.emit("tab-status", update);
+        if refresh_telemetry {
+            let sessions = sessions.clone();
+            let handle = handle.clone();
+            std::thread::spawn(move || {
+                if let Some(telemetry) = sessions.read_telemetry(&tab_for_telemetry) {
+                    let _ = handle.emit("tab-telemetry", telemetry);
+                }
+            });
+        }
     });
     statuses.start_ticking();
     app.manage(statuses.clone());

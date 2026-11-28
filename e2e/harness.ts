@@ -19,6 +19,7 @@ import type {
   Size,
   StatusUpdate,
   Tab,
+  TabTelemetry,
   TerminalEvent,
 } from '../src/lib/types.ts';
 
@@ -27,6 +28,8 @@ export interface Scenario {
   usage?: AgentView[];
   options?: AgentOptions[];
   repos?: Repo[];
+  /** Initial telemetry by tab id. */
+  telemetry?: Record<string, TabTelemetry>;
   /** The project actions by folder, or why they cannot be read. */
   actions?: Record<string, ProjectAction[] | string>;
   /** The conversation to resume, by `<agent> <folder>`. */
@@ -71,6 +74,7 @@ export interface MockBackend {
   /** Sends on a session's events channel, chosen as for `print`. */
   tell(tab: string, event: TerminalEvent, nth?: number): void;
   status(update: Pick<StatusUpdate, 'tab' | 'status'> & Partial<StatusUpdate>): Promise<void>;
+  telemetry(update: TabTelemetry): Promise<void>;
   usage(usage: AgentView[]): Promise<void>;
   /** Lets a held command's calls answer. */
   release(command: string): void;
@@ -133,6 +137,8 @@ function reply(command: string, args: Record<string, unknown>): unknown {
       return scenario.options ?? [];
     case 'app_load':
       return scenario.app;
+    case 'tab_telemetry':
+      return scenario.telemetry?.[args.tab as string] ?? null;
     case 'state_save':
     case 'terminal_write':
     case 'terminal_resize':
@@ -151,6 +157,7 @@ window.backend = {
     session(tab, nth).output.onmessage(new TextEncoder().encode(text).buffer),
   tell: (tab, event, nth) => session(tab, nth).events.onmessage(event),
   status: (update) => emit('tab-status', { marked: false, sessionId: null, ...update }),
+  telemetry: (update) => emit('tab-telemetry', update),
   usage: (usage) => emit('usage-changed', usage),
   release: (command) => held.get(command)?.open(),
 };
