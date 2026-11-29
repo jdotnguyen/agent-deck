@@ -78,6 +78,8 @@ export interface MockBackend {
   status(update: Pick<StatusUpdate, 'tab' | 'status'> & Partial<StatusUpdate>): Promise<void>;
   telemetry(update: TabTelemetry): Promise<void>;
   usage(usage: AgentView[]): Promise<void>;
+  /** Reports files dropped on a tab, as the backend does once it has their paths. */
+  filesDropped(tab: string, paths: string[]): Promise<void>;
   /** Lets a held command's calls answer. */
   release(command: string): void;
 }
@@ -166,6 +168,7 @@ window.backend = {
   status: (update) => emit('tab-status', { marked: false, sessionId: null, ...update }),
   telemetry: (update) => emit('tab-telemetry', update),
   usage: (usage) => emit('usage-changed', usage),
+  filesDropped: (tab, paths) => emit('files-dropped', { tab, paths }),
   release: (command) => held.get(command)?.open(),
 };
 

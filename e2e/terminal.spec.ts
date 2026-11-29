@@ -1,12 +1,14 @@
 // Task 7.3: the terminal view, against specs/terminal-sessions.
 
 import { expect, type Page } from '@playwright/test';
-import { calls, open, screen, tabRow, test, threeTabs } from './deck.ts';
+import { calls, open, screen, tab, tabRow, test, threeTabs } from './deck.ts';
 
 declare global {
   interface Window {
     contexts: Set<WebGL2RenderingContext>;
     copied: string;
+    /** What the page handed to WebView2, in the drop test. */
+    posted: { message: unknown; names: string[] }[];
   }
 }
 
@@ -232,4 +234,77 @@ test('Ctrl+F searches scrollback, Ctrl+=/0 zooms font size, and Copy output copi
   await expect
     .poll(() => page.evaluate(() => navigator.clipboard.readText()))
     .toContain('build succeeded');
+});
+
+/** Everything typed into `tab`, in order. */
+const typed = async (page: Page, id: string) =>
+  ((await calls(page, 'terminal_write')) as { tab: string; data: string }[])
+    .filter((call) => call.tab === id)
+    .map((call) => call.data)
+    .join('');
+
+test('Shift+Enter starts a new line in agent tabs, and Enter still sends', async ({ page }) => {
+  const app = threeTabs();
+  app.state.tabs.push(tab('four', 'fps', 'shell', 'Shell'));
+  app.starts.push('four');
+  await open(page, { app });
+
+  for (const id of ['one', 'two']) {
+    await show(page, id);
+    await screen(page).click();
+    await page.keyboard.type('first');
+    await page.keyboard.press('Shift+Enter');
+    await page.keyboard.type('second');
+    await page.keyboard.press('Enter');
+    // Esc then CR, which the agents read as a new line, and no `\r` beside it.
+    await expect.poll(() => typed(page, id)).toBe('first\x1b\rsecond\r');
+  }
+
+  // A shell gets what xterm sends for it, as before.
+  await show(page, 'four');
+  await screen(page).click();
+  await page.keyboard.press('Shift+Enter');
+  await expect.poll(() => typed(page, 'four')).toBe('\r');
+});
+/** Drops a file named `name` on `element`, as Explorer would. Returns whether the page cancelled the drag, so the file cannot replace the app. */
+const dropFile = (element: ReturnType<Page['locator']>, name: string) =>
+  element.evaluate((target, file) => {
+    const data = new DataTransfer();
+    data.items.add(new File(['x'], file));
+    const over = new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: data });
+    target.dispatchEvent(over);
+    target.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: data }));
+    return over.defaultPrevented;
+  }, name);
+
+test('files dropped on the terminal have their paths typed in', async ({ page }) => {
+  await open(page, { app: threeTabs() });
+  await show(page, 'one');
+  // The page's half of WebView2, which hands dropped files to the host.
+  await page.evaluate(() => {
+    window.posted = [];
+    const chrome = ((window as { chrome?: object }).chrome ??= {});
+    Object.assign(chrome, {
+      webview: {
+        postMessageWithAdditionalObjects: (message: unknown, files: ArrayLike<File>) =>
+          window.posted.push({ message, names: Array.from(files, (file) => file.name) }),
+      },
+    });
+  });
+
+  // Over the terminal, the drop is taken and handed on for the visible tab.
+  expect(await dropFile(screen(page), 'shot.png')).toBe(true);
+  expect(await page.evaluate(() => window.posted)).toEqual([
+    { message: '{"agentDeckDrop":"one"}', names: ['shot.png'] },
+  ]);
+
+  // Over the rail, nothing is handed on, and the page still keeps the file out.
+  expect(await dropFile(tabRow(page, 'two'), 'shot.png')).toBe(true);
+  expect(await page.evaluate(() => window.posted)).toHaveLength(1);
+
+  // The backend's paths are typed in, quoted where they have a space.
+  await page.evaluate(() =>
+    window.backend.filesDropped('one', ['C:\\My Files\\shot.png', 'C:\\work\\notes.md']),
+  );
+  await expect.poll(() => typed(page, 'one')).toBe('"C:\\My Files\\shot.png" C:\\work\\notes.md');
 });

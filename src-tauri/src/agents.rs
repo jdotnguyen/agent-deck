@@ -5,10 +5,12 @@
 //! agents' own files, never write them, and take the folders to look in, so the
 //! tests run them on fixture folders.
 
+use std::collections::HashMap;
 use std::ffi::OsStr;
 use std::fs::File;
 use std::io::{self, BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, OnceLock};
 use std::time::UNIX_EPOCH;
 
 use serde::Serialize;
@@ -30,7 +32,7 @@ pub struct LaunchContext<'a> {
     pub flags: &'a AgentFlags,
     /// `deck-hook.exe`, which Codex runs for its turn-complete notice.
     pub hook: &'a Path,
-    /// The generated Claude hooks settings file (`--settings`).
+    /// The generated Claude settings file (`--settings`).
     pub claude_settings: &'a Path,
 }
 
@@ -50,7 +52,10 @@ pub struct Started {
 /// `.`, `_`, `-`, `:`, `/`, `[`, `]`), so nothing in them can be read as more
 /// than one argument.
 pub fn launch(tab: &Tab, session: &SessionStart, context: &LaunchContext) -> io::Result<Started> {
-    for name in [tab.model.as_deref(), tab.effort.as_deref()].into_iter().flatten() {
+    for name in [tab.model.as_deref(), tab.effort.as_deref()]
+        .into_iter()
+        .flatten()
+    {
         check_name(name)?;
     }
     let resume = match session {
@@ -82,7 +87,10 @@ pub fn launch(tab: &Tab, session: &SessionStart, context: &LaunchContext) -> io:
             if let Some(effort) = effort {
                 args.extend(["--effort".into(), effort.into()]);
             }
-            args.extend(["--settings".into(), context.claude_settings.display().to_string()]);
+            args.extend([
+                "--settings".into(),
+                context.claude_settings.display().to_string(),
+            ]);
             "claude"
         }
         Agent::Codex => {
@@ -96,7 +104,11 @@ pub fn launch(tab: &Tab, session: &SessionStart, context: &LaunchContext) -> io:
             if let Some(effort) = effort {
                 args.extend(["-c".into(), format!("model_reasoning_effort={effort}")]);
             }
-            let notify = [context.hook.display().to_string(), "codex".into(), tab.id.clone()];
+            let notify = [
+                context.hook.display().to_string(),
+                "codex".into(),
+                tab.id.clone(),
+            ];
             let notify: Vec<String> = notify.iter().map(|part| toml_string(part)).collect();
             args.extend(["-c".into(), format!("notify=[{}]", notify.join(","))]);
             "codex"
@@ -123,9 +135,48 @@ pub fn launch(tab: &Tab, session: &SessionStart, context: &LaunchContext) -> io:
         }
     };
     Ok(Started {
-        launch: Launch { program: program.into(), args, folder: tab.folder.clone(), env },
+        launch: Launch {
+            program: program.into(),
+            args,
+            folder: tab.folder.clone(),
+            env,
+        },
         session_id,
     })
+}
+
+/// Whether `folder` is in a three.js project: its `package.json`, or one above
+/// it in the same repository, lists `three` as a dependency. Folders below it
+/// are not searched.
+pub fn uses_three(folder: &Path) -> bool {
+    for dir in folder.ancestors() {
+        if lists_three(&dir.join("package.json")) {
+            return true;
+        }
+        // The repository's root: what is above it belongs to something else.
+        if dir.join(".git").exists() {
+            break;
+        }
+    }
+    false
+}
+
+fn lists_three(file: &Path) -> bool {
+    let Ok(text) = std::fs::read_to_string(file) else {
+        return false;
+    };
+    // Some Windows editors start the file with a byte order mark.
+    let Ok(package) = serde_json::from_str::<Value>(text.trim_start_matches('\u{feff}')) else {
+        return false;
+    };
+    [
+        "dependencies",
+        "devDependencies",
+        "peerDependencies",
+        "optionalDependencies",
+    ]
+    .iter()
+    .any(|table| package[*table].get("three").is_some())
 }
 
 /// `deck-hook.exe` beside the running app.
@@ -135,11 +186,16 @@ pub fn hook_exe() -> Option<PathBuf> {
 
 fn check_name(name: &str) -> io::Result<()> {
     let plain = !name.is_empty()
-        && name.chars().all(|c| c.is_ascii_alphanumeric() || "._-:/[]".contains(c));
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "._-:/[]".contains(c));
     if plain {
         Ok(())
     } else {
-        Err(io::Error::new(io::ErrorKind::InvalidInput, format!("not a plain name: {name:?}")))
+        Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            format!("not a plain name: {name:?}"),
+        ))
     }
 }
 
@@ -203,15 +259,23 @@ impl AgentHomes {
 /// separator or a `\\?\` prefix.
 fn path_key(path: &str) -> String {
     let path = path.strip_prefix(r"\\?\").unwrap_or(path);
-    path.replace('/', "\\").trim_end_matches('\\').to_lowercase()
+    path.replace('/', "\\")
+        .trim_end_matches('\\')
+        .to_lowercase()
 }
 
 /// Claude Code's folder under `projects` for a working folder: every character
 /// other than an ASCII letter or digit becomes `-`.
 pub fn claude_project_dir(folder: &Path) -> String {
     let folder = folder.display().to_string();
-    let folder = folder.strip_prefix(r"\\?\").unwrap_or(&folder).trim_end_matches(['\\', '/']);
-    folder.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect()
+    let folder = folder
+        .strip_prefix(r"\\?\")
+        .unwrap_or(&folder)
+        .trim_end_matches(['\\', '/']);
+    folder
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+        .collect()
 }
 
 /// Claude Code's transcript file for session `id` started in `folder`, if present.
@@ -238,21 +302,59 @@ pub fn claude_has_conversation(projects: &Path, folder: &Path, id: &str) -> bool
     claude_transcript_file(projects, folder, id).is_some()
 }
 
-/// Codex's rollout JSONL file for session `id`, if present.
+/// Codex's rollout JSONL file for session `id`, if present. A file once found
+/// is remembered for as long as it exists: Codex never renames one.
 pub fn codex_transcript_file(sessions: &Path, id: &str) -> Option<PathBuf> {
+    type Found = Mutex<HashMap<(PathBuf, String), PathBuf>>;
+    static FOUND: OnceLock<Found> = OnceLock::new();
     if check_name(id).is_err() || id.contains('/') {
         return None;
     }
-    let mut files: Vec<(u64, PathBuf)> =
-        rollout_files(sessions, 0).into_iter().map(|file| (modified(&file), file)).collect();
-    files.sort_by_key(|(written, _)| std::cmp::Reverse(*written));
-    // Fast path: Codex names rollout files `rollout-<timestamp>-<id>.jsonl`.
-    if let Some((_, file)) = files
-        .iter()
-        .find(|(_, file)| file.file_name().and_then(OsStr::to_str).is_some_and(|n| n.contains(id)))
-    {
-        return Some(file.clone());
+    let found = FOUND.get_or_init(Found::default);
+    let key = (sessions.to_owned(), id.to_owned());
+    let remembered = found.lock().ok().and_then(|found| found.get(&key).cloned());
+    if let Some(file) = remembered.filter(|file| file.is_file()) {
+        return Some(file);
     }
+    let file = find_codex_transcript(sessions, id)?;
+    if let Ok(mut found) = found.lock() {
+        found.insert(key, file.clone());
+    }
+    Some(file)
+}
+
+fn find_codex_transcript(sessions: &Path, id: &str) -> Option<PathBuf> {
+    // Codex names rollout files `rollout-<timestamp>-<id>.jsonl`, so the day
+    // folders are searched by name, newest first, before any file is read.
+    let ending = format!("-{id}.jsonl");
+    let newest_first = |dir: &Path| {
+        let mut dirs = numbered_dirs(dir);
+        dirs.sort_by_key(|(number, _)| std::cmp::Reverse(*number));
+        dirs.into_iter().map(|(_, dir)| dir)
+    };
+    for year in newest_first(sessions) {
+        for month in newest_first(&year) {
+            for day in newest_first(&month) {
+                let Ok(files) = std::fs::read_dir(&day) else {
+                    continue;
+                };
+                let named = files.flatten().map(|entry| entry.path()).find(|file| {
+                    file.file_name()
+                        .and_then(OsStr::to_str)
+                        .is_some_and(|name| name.starts_with("rollout-") && name.ends_with(&ending))
+                });
+                if named.is_some() {
+                    return named;
+                }
+            }
+        }
+    }
+    // A file named some other way: by its first line, newest first.
+    let mut files: Vec<(u64, PathBuf)> = rollout_files(sessions, 0)
+        .into_iter()
+        .map(|file| (modified(&file), file))
+        .collect();
+    files.sort_by_key(|(written, _)| std::cmp::Reverse(*written));
     files.into_iter().find_map(|(_, file)| {
         let session = read_codex_session(&file)?;
         (session.id == id).then_some(file)
@@ -264,7 +366,11 @@ pub fn antigravity_transcript_file(brain: &Path, id: &str) -> Option<PathBuf> {
     if check_name(id).is_err() || id.contains('/') {
         return None;
     }
-    let file = brain.join(id).join(".system_generated").join("logs").join("transcript.jsonl");
+    let file = brain
+        .join(id)
+        .join(".system_generated")
+        .join("logs")
+        .join("transcript.jsonl");
     file.is_file().then_some(file)
 }
 
@@ -305,7 +411,10 @@ pub fn codex_session_for(
 /// from before the day before `since` (the folders are named by local date).
 pub fn codex_sessions_since(sessions: &Path, since: u64) -> Vec<CodexSession> {
     let first_day = (since / DAY_MS).saturating_sub(1);
-    rollout_files(sessions, first_day).iter().filter_map(|file| read_codex_session(file)).collect()
+    rollout_files(sessions, first_day)
+        .iter()
+        .filter_map(|file| read_codex_session(file))
+        .collect()
 }
 
 /// The rollout files in the day folders from `first_day` (days since 1970) on.
@@ -317,9 +426,14 @@ fn rollout_files(sessions: &Path, first_day: u64) -> Vec<PathBuf> {
                 if days_from_civil(year, month, day).is_none_or(|days| days < first_day) {
                     continue;
                 }
-                let Ok(files) = std::fs::read_dir(&day_dir) else { continue };
+                let Ok(files) = std::fs::read_dir(&day_dir) else {
+                    continue;
+                };
                 for file in files.flatten().map(|entry| entry.path()) {
-                    let name = file.file_name().and_then(|name| name.to_str()).unwrap_or("");
+                    let name = file
+                        .file_name()
+                        .and_then(|name| name.to_str())
+                        .unwrap_or("");
                     if name.starts_with("rollout-") && name.ends_with(".jsonl") {
                         found.push(file);
                     }
@@ -346,7 +460,10 @@ fn read_codex_session(file: &Path) -> Option<CodexSession> {
     if payload.get("thread_source").and_then(Value::as_str) == Some("subagent") {
         return None;
     }
-    let id = payload.get("id").or_else(|| payload.get("session_id"))?.as_str()?;
+    let id = payload
+        .get("id")
+        .or_else(|| payload.get("session_id"))?
+        .as_str()?;
     check_name(id).ok()?;
     Some(CodexSession {
         id: id.to_owned(),
@@ -357,12 +474,16 @@ fn read_codex_session(file: &Path) -> Option<CodexSession> {
 }
 
 /// The Antigravity conversation for `folder` in `last_conversations.json`
-/// (folder → conversation id), unless another tab has `claimed` it.
+/// (folder â†’ conversation id), unless another tab has `claimed` it.
 pub fn antigravity_conversation(last: &Path, folder: &Path, claimed: &[&str]) -> Option<String> {
     let map: serde_json::Map<String, serde_json::Value> =
         serde_json::from_slice(&std::fs::read(last).ok()?).ok()?;
     let folder = path_key(&folder.display().to_string());
-    let id = map.iter().find(|(key, _)| path_key(key) == folder)?.1.as_str()?;
+    let id = map
+        .iter()
+        .find(|(key, _)| path_key(key) == folder)?
+        .1
+        .as_str()?;
     (check_name(id).is_ok() && !claimed.contains(&id)).then(|| id.to_owned())
 }
 
@@ -378,7 +499,11 @@ pub struct Conversation {
 }
 
 /// The conversation `agent` last used in `folder`, as its own files tell it.
-pub fn latest_conversation(homes: &AgentHomes, agent: Agent, folder: &Path) -> Option<Conversation> {
+pub fn latest_conversation(
+    homes: &AgentHomes,
+    agent: Agent,
+    folder: &Path,
+) -> Option<Conversation> {
     match agent {
         Agent::Claude => latest_claude(&homes.claude_projects, folder),
         Agent::Codex => latest_codex(&homes.codex_sessions, folder),
@@ -397,7 +522,10 @@ fn latest_claude(projects: &Path, folder: &Path) -> Option<Conversation> {
         .filter_map(|file| {
             let id = file.file_stem()?.to_str()?;
             check_name(id).ok()?;
-            Some(Conversation { id: id.to_owned(), last_used: modified(&file) })
+            Some(Conversation {
+                id: id.to_owned(),
+                last_used: modified(&file),
+            })
         })
         .max_by_key(|conversation| conversation.last_used)
 }
@@ -406,12 +534,17 @@ fn latest_claude(projects: &Path, folder: &Path) -> Option<Conversation> {
 /// only until one is of this folder.
 fn latest_codex(sessions: &Path, folder: &Path) -> Option<Conversation> {
     let folder = path_key(&folder.display().to_string());
-    let mut files: Vec<(u64, PathBuf)> =
-        rollout_files(sessions, 0).into_iter().map(|file| (modified(&file), file)).collect();
+    let mut files: Vec<(u64, PathBuf)> = rollout_files(sessions, 0)
+        .into_iter()
+        .map(|file| (modified(&file), file))
+        .collect();
     files.sort_by_key(|(written, _)| std::cmp::Reverse(*written));
     files.into_iter().find_map(|(last_used, file)| {
         let session = read_codex_session(&file)?;
-        (path_key(&session.folder) == folder).then_some(Conversation { id: session.id, last_used })
+        (path_key(&session.folder) == folder).then_some(Conversation {
+            id: session.id,
+            last_used,
+        })
     })
 }
 
@@ -420,19 +553,21 @@ fn latest_codex(sessions: &Path, folder: &Path) -> Option<Conversation> {
 fn latest_antigravity(homes: &AgentHomes, folder: &Path) -> Option<Conversation> {
     let id = antigravity_conversation(&homes.antigravity_last, folder, &[])?;
     let key = path_key(&folder.display().to_string());
-    let prompted = File::open(&homes.antigravity_history).ok().and_then(|history| {
-        BufReader::new(history)
-            .split(b'\n')
-            .map_while(Result::ok)
-            .filter_map(|line| serde_json::from_slice::<Value>(&line).ok())
-            .filter(|line| {
-                line.get("workspace")
-                    .and_then(Value::as_str)
-                    .is_some_and(|workspace| path_key(workspace) == key)
-            })
-            .filter_map(|line| Some(line.get("timestamp")?.as_u64()? / 1000))
-            .max()
-    });
+    let prompted = File::open(&homes.antigravity_history)
+        .ok()
+        .and_then(|history| {
+            BufReader::new(history)
+                .split(b'\n')
+                .map_while(Result::ok)
+                .filter_map(|line| serde_json::from_slice::<Value>(&line).ok())
+                .filter(|line| {
+                    line.get("workspace")
+                        .and_then(Value::as_str)
+                        .is_some_and(|workspace| path_key(workspace) == key)
+                })
+                .filter_map(|line| Some(line.get("timestamp")?.as_u64()? / 1000))
+                .max()
+        });
     let last_used = prompted.unwrap_or_else(|| {
         ["db", "db-wal"]
             .map(|kind| modified(&homes.antigravity_conversations.join(format!("{id}.{kind}"))))
@@ -527,8 +662,11 @@ pub fn model_list(home: &Path, agent: Agent, antigravity: &[ModelChoice]) -> Mod
     let (default_efforts, models) = match agent {
         Agent::Claude => {
             let efforts: Vec<String> = CLAUDE_EFFORTS.map(String::from).into();
-            let models = CLAUDE_MODELS
-                .map(|id| ModelChoice { id: id.into(), name: id.into(), efforts: efforts.clone() });
+            let models = CLAUDE_MODELS.map(|id| ModelChoice {
+                id: id.into(),
+                name: id.into(),
+                efforts: efforts.clone(),
+            });
             (efforts, models.into())
         }
         Agent::Codex => {
@@ -544,7 +682,12 @@ pub fn model_list(home: &Path, agent: Agent, antigravity: &[ModelChoice]) -> Mod
         Agent::Antigravity => (Vec::new(), antigravity.to_vec()),
         Agent::Shell => (Vec::new(), Vec::new()),
     };
-    ModelList { default_model, default_effort, default_efforts, models }
+    ModelList {
+        default_model,
+        default_effort,
+        default_efforts,
+        models,
+    }
 }
 
 /// The effort level the agent's own settings pick.
@@ -582,12 +725,14 @@ pub fn default_model(home: &Path, agent: Agent) -> Option<String> {
     };
     let model = match agent {
         Agent::Claude => json_model(home.join(".claude").join("settings.json")),
-        Agent::Codex => {
-            codex_config_model(&std::fs::read_to_string(home.join(".codex").join("config.toml")).ok()?)
-        }
-        Agent::Antigravity => {
-            json_model(home.join(".gemini").join("antigravity-cli").join("settings.json"))
-        }
+        Agent::Codex => codex_config_model(
+            &std::fs::read_to_string(home.join(".codex").join("config.toml")).ok()?,
+        ),
+        Agent::Antigravity => json_model(
+            home.join(".gemini")
+                .join("antigravity-cli")
+                .join("settings.json"),
+        ),
         Agent::Shell => None,
     };
     model.filter(|model| !model.is_empty())
@@ -617,18 +762,29 @@ fn codex_models(home: &Path) -> Vec<ModelChoice> {
     let Some(cache) = read_json(&home.join(".codex").join("models_cache.json")) else {
         return Vec::new();
     };
-    let Some(models) = cache.get("models").and_then(Value::as_array) else { return Vec::new() };
+    let Some(models) = cache.get("models").and_then(Value::as_array) else {
+        return Vec::new();
+    };
     models
         .iter()
         .filter(|model| {
-            model.get("visibility").and_then(Value::as_str).is_some_and(|v| v.eq_ignore_ascii_case("list"))
+            model
+                .get("visibility")
+                .and_then(Value::as_str)
+                .is_some_and(|v| v.eq_ignore_ascii_case("list"))
         })
         .filter_map(|model| {
-            let slug = model.get("slug")?.as_str().filter(|slug| is_listable(slug))?;
+            let slug = model
+                .get("slug")?
+                .as_str()
+                .filter(|slug| is_listable(slug))?;
             // Each level is `{"effort": "low", ...}`, or just `"low"`. As in
             // the launcher, a model without the list offers no effort, and one
             // with an empty list offers the usual ones.
-            let levels: Vec<&str> = match model.get("supported_reasoning_levels").and_then(Value::as_array) {
+            let levels: Vec<&str> = match model
+                .get("supported_reasoning_levels")
+                .and_then(Value::as_array)
+            {
                 Some(levels) if levels.is_empty() => CODEX_EFFORTS.into(),
                 levels => levels
                     .into_iter()
@@ -639,7 +795,11 @@ fn codex_models(home: &Path) -> Vec<ModelChoice> {
             Some(ModelChoice {
                 id: slug.into(),
                 name: slug.into(),
-                efforts: levels.into_iter().filter(|level| is_listable(level)).map(String::from).collect(),
+                efforts: levels
+                    .into_iter()
+                    .filter(|level| is_listable(level))
+                    .map(String::from)
+                    .collect(),
             })
         })
         .collect()
@@ -653,8 +813,11 @@ pub fn parse_antigravity_models(output: &str) -> Vec<ModelChoice> {
         .filter_map(|line| {
             let (id, name) = line.split_once('\t')?;
             let name = name.trim_end();
-            (is_listable(id) && !name.is_empty())
-                .then(|| ModelChoice { id: id.into(), name: name.into(), efforts: Vec::new() })
+            (is_listable(id) && !name.is_empty()).then(|| ModelChoice {
+                id: id.into(),
+                name: name.into(),
+                efforts: Vec::new(),
+            })
         })
         .collect()
 }
@@ -662,7 +825,9 @@ pub fn parse_antigravity_models(output: &str) -> Vec<ModelChoice> {
 /// Whether a name read from a CLI's files is plain enough to offer.
 fn is_listable(name: &str) -> bool {
     name.starts_with(|c: char| c.is_ascii_alphanumeric())
-        && name.chars().all(|c| c.is_ascii_alphanumeric() || "._:-".contains(c))
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "._:-".contains(c))
 }
 
 fn read_json(file: &Path) -> Option<Value> {
@@ -683,7 +848,9 @@ pub struct AgentOptions {
 /// Each agent, whether it is installed, and its models and efforts.
 #[tauri::command]
 pub fn agent_options(usage: tauri::State<'_, Usage>) -> Vec<AgentOptions> {
-    let home = std::env::var_os("USERPROFILE").map(PathBuf::from).unwrap_or_default();
+    let home = std::env::var_os("USERPROFILE")
+        .map(PathBuf::from)
+        .unwrap_or_default();
     let antigravity = usage.antigravity_models();
     AGENTS
         .map(|agent| AgentOptions {
@@ -700,7 +867,9 @@ const DAY_MS: u64 = 86_400_000;
 
 /// Subfolders named by a number, such as `2026` or `07`.
 fn numbered_dirs(dir: &Path) -> Vec<(u32, PathBuf)> {
-    let Ok(entries) = std::fs::read_dir(dir) else { return Vec::new() };
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
     entries
         .flatten()
         .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
@@ -714,7 +883,11 @@ pub(crate) fn days_from_civil(year: u32, month: u32, day: u32) -> Option<u64> {
         return None;
     }
     // Howard Hinnant's days_from_civil, with March as the first month.
-    let (year, month) = if month <= 2 { (year - 1, month + 9) } else { (year, month - 3) };
+    let (year, month) = if month <= 2 {
+        (year - 1, month + 9)
+    } else {
+        (year, month - 3)
+    };
     let era = year / 400;
     let year_of_era = year - era * 400;
     let day_of_year = (153 * month + 2) / 5 + day - 1;
@@ -724,13 +897,19 @@ pub(crate) fn days_from_civil(year: u32, month: u32, day: u32) -> Option<u64> {
 
 /// Milliseconds since 1970 of a UTC time such as `2026-11-26T06:04:19.170Z`.
 pub(crate) fn parse_utc_millis(text: &str) -> Option<u64> {
-    let text = text.strip_suffix('Z').or_else(|| text.strip_suffix("+00:00"))?;
+    let text = text
+        .strip_suffix('Z')
+        .or_else(|| text.strip_suffix("+00:00"))?;
     let (date, time) = text.split_once('T')?;
     let mut date = date.split('-').map(str::parse::<u32>);
     let (year, month, day) = (date.next()?.ok()?, date.next()?.ok()?, date.next()?.ok()?);
     let (clock, fraction) = time.split_once('.').unwrap_or((time, ""));
     let mut clock = clock.split(':').map(str::parse::<u64>);
-    let (hour, minute, second) = (clock.next()?.ok()?, clock.next()?.ok()?, clock.next()?.ok()?);
+    let (hour, minute, second) = (
+        clock.next()?.ok()?,
+        clock.next()?.ok()?,
+        clock.next()?.ok()?,
+    );
     if hour > 23 || minute > 59 || second > 60 {
         return None;
     }
@@ -762,9 +941,15 @@ mod tests {
         let claude = list(Agent::Claude);
         assert_eq!(ids(&claude), expected["claude"]);
         for model in &claude.models {
-            assert_eq!(Value::from(model.efforts.clone()), expected["claudeEfforts"]);
+            assert_eq!(
+                Value::from(model.efforts.clone()),
+                expected["claudeEfforts"]
+            );
         }
-        assert_eq!(Value::from(claude.default_efforts), expected["claudeEfforts"]);
+        assert_eq!(
+            Value::from(claude.default_efforts),
+            expected["claudeEfforts"]
+        );
 
         let codex = list(Agent::Codex);
         assert_eq!(ids(&codex), expected["codex"]);
@@ -789,7 +974,10 @@ mod tests {
         assert!(agy.models.iter().all(|model| model.efforts.is_empty()));
 
         for (agent, key) in AGENTS.into_iter().zip(["claude", "codex", "antigravity"]) {
-            assert_eq!(list(agent).default_model.as_deref(), expected["defaults"][key].as_str());
+            assert_eq!(
+                list(agent).default_model.as_deref(),
+                expected["defaults"][key].as_str()
+            );
         }
     }
 
@@ -805,7 +993,10 @@ mod tests {
     fn programs_are_found_along_the_path() {
         let temp = TempDir::new("path");
         let (first, second) = (temp.0.join("first"), temp.0.join("second"));
-        for (dir, files) in [(&first, ["tool", "other.cmd"]), (&second, ["tool.cmd", "other.exe"])] {
+        for (dir, files) in [
+            (&first, ["tool", "other.cmd"]),
+            (&second, ["tool.cmd", "other.exe"]),
+        ] {
             std::fs::create_dir_all(dir).expect("folder");
             for file in files {
                 std::fs::write(dir.join(file), "").expect("file");
@@ -840,6 +1031,43 @@ mod tests {
         }
     }
 
+    #[test]
+    fn three_js_projects_are_known_by_their_package_json() {
+        let temp = TempDir::new("three");
+        let write = |path: &str, text: &str| {
+            let file = temp.0.join(path);
+            std::fs::create_dir_all(file.parent().unwrap()).expect("folder");
+            std::fs::write(file, text).expect("write");
+        };
+        let uses = |path: &str| uses_three(&temp.0.join(path));
+
+        write(
+            "game/package.json",
+            r#"{"dependencies":{"three":"^0.180.0"}}"#,
+        );
+        write("game/src/scenes/main.js", "");
+        write(
+            "dev/package.json",
+            "\u{feff}{\"devDependencies\":{\"three\":\"*\"}}",
+        );
+        // Names that only resemble it, and `three` outside the dependencies.
+        write(
+            "web/package.json",
+            r#"{"name":"three","dependencies":{"three-stdlib":"1","svelte":"5"}}"#,
+        );
+        write("broken/package.json", "{");
+        // A repository inside a three.js project is a project of its own.
+        write("game/vendor/tool/.git/HEAD", "");
+
+        assert!(uses("game"));
+        assert!(uses("game/src/scenes"));
+        assert!(uses("dev"));
+        assert!(!uses("web"));
+        assert!(!uses("broken"));
+        assert!(!uses("game/vendor/tool"));
+        assert!(!uses("missing"));
+    }
+
     const FOLDER: &str = r"C:\Users\justi\Documents\Git\graphql-react\js-fps";
 
     fn tab(agent: Agent) -> Tab {
@@ -865,7 +1093,9 @@ mod tests {
         let context = LaunchContext {
             flags: &flags,
             hook: Path::new(r"C:\Program Files\agent-deck\deck-hook.exe"),
-            claude_settings: Path::new(r"C:\Users\justi\AppData\Roaming\agent-deck\run\claude-hooks.json"),
+            claude_settings: Path::new(
+                r"C:\Users\justi\AppData\Roaming\agent-deck\run\claude-hooks.json",
+            ),
         };
         launch(tab, &session, &context).expect("launch")
     }
@@ -892,13 +1122,18 @@ mod tests {
         assert_eq!(first.launch.program, "claude");
         let mut expected = words("--session-id");
         expected.push(id);
-        expected.extend(words("--permission-mode auto --model opus --effort high --settings"));
+        expected.extend(words(
+            "--permission-mode auto --model opus --effort high --settings",
+        ));
         expected.push(SETTINGS.into());
         assert_eq!(first.launch.args, expected);
         assert_eq!(first.launch.folder, PathBuf::from(FOLDER));
         assert!(first.launch.env.is_empty());
         // Each fresh start is a new conversation.
-        assert_ne!(started(&claude, SessionStart::Fresh).session_id, first.session_id);
+        assert_ne!(
+            started(&claude, SessionStart::Fresh).session_id,
+            first.session_id
+        );
     }
 
     #[test]
@@ -920,7 +1155,8 @@ mod tests {
         let fresh = started(&codex, SessionStart::Fresh);
         assert_eq!(fresh.launch.program, "codex");
         assert_eq!(fresh.session_id, None);
-        let mut expected = words("--approve-for-me -m gpt-6-codex -c model_reasoning_effort=xhigh -c");
+        let mut expected =
+            words("--approve-for-me -m gpt-6-codex -c model_reasoning_effort=xhigh -c");
         expected.push(NOTIFY.into());
         assert_eq!(fresh.launch.args, expected);
 
@@ -952,13 +1188,19 @@ mod tests {
         assert_eq!(resumed.session_id.as_deref(), Some(id));
         assert_eq!(
             resumed.launch.args,
-            words(&format!("--conversation {id} --mode auto --dangerously-skip-permissions"))
+            words(&format!(
+                "--conversation {id} --mode auto --dangerously-skip-permissions"
+            ))
         );
     }
 
     #[test]
     fn flags_come_from_settings() {
-        let flags = AgentFlags { claude: vec![], codex: words("--full-auto"), antigravity: vec![] };
+        let flags = AgentFlags {
+            claude: vec![],
+            codex: words("--full-auto"),
+            antigravity: vec![],
+        };
         let context = LaunchContext {
             flags: &flags,
             hook: Path::new(r"C:\h.exe"),
@@ -967,7 +1209,10 @@ mod tests {
         let claude = launch(&tab(Agent::Claude), &SessionStart::Fresh, &context).unwrap();
         assert_eq!(claude.launch.args[2..], words(r"--settings C:\s.json"));
         let codex = launch(&tab(Agent::Codex), &SessionStart::Fresh, &context).unwrap();
-        assert_eq!(codex.launch.args, words(r"--full-auto -c notify=['C:\h.exe','codex','tab-7']"));
+        assert_eq!(
+            codex.launch.args,
+            words(r"--full-auto -c notify=['C:\h.exe','codex','tab-7']")
+        );
         let agy = launch(&tab(Agent::Antigravity), &SessionStart::Fresh, &context).unwrap();
         assert!(agy.launch.args.is_empty());
     }
@@ -979,7 +1224,10 @@ mod tests {
         let action = started(&shell, SessionStart::Fresh);
         assert_eq!(action.launch.program, "cmd");
         assert_eq!(action.launch.args, words("/d /c %AGENT_DECK_COMMAND%"));
-        assert_eq!(action.launch.env, [(COMMAND_ENV.to_owned(), "call npm run dev".to_owned())]);
+        assert_eq!(
+            action.launch.env,
+            [(COMMAND_ENV.to_owned(), "call npm run dev".to_owned())]
+        );
         assert_eq!(action.session_id, None);
 
         // No action: a plain shell.
@@ -994,7 +1242,8 @@ mod tests {
         let dir = TempDir::new("shell-action");
         let mut shell = tab(Agent::Shell);
         shell.folder = dir.0.clone();
-        shell.command = Some(r#"echo "two words" > "out file.txt" && echo done>>"out file.txt""#.into());
+        shell.command =
+            Some(r#"echo "two words" > "out file.txt" && echo done>>"out file.txt""#.into());
         let action = started(&shell, SessionStart::Fresh);
         let (sender, exit) = std::sync::mpsc::channel();
         let _terminal = crate::pty::Terminal::start(
@@ -1006,7 +1255,9 @@ mod tests {
             move |exit| sender.send(exit).unwrap(),
         )
         .expect("start");
-        let exit = exit.recv_timeout(std::time::Duration::from_secs(20)).expect("exits");
+        let exit = exit
+            .recv_timeout(std::time::Duration::from_secs(20))
+            .expect("exits");
         assert_eq!(exit.code, 0);
         let written = std::fs::read_to_string(dir.0.join("out file.txt")).expect("written");
         // As in a batch file: echo keeps the spaces before `>` and `&&`.
@@ -1016,11 +1267,18 @@ mod tests {
     #[test]
     fn names_that_could_be_more_than_one_argument_are_refused() {
         let flags = AgentFlags::default();
-        let context = LaunchContext { flags: &flags, hook: Path::new("h"), claude_settings: Path::new("s") };
+        let context = LaunchContext {
+            flags: &flags,
+            hook: Path::new("h"),
+            claude_settings: Path::new("s"),
+        };
         for bad in ["opus --dangerous", "a&b", "", "x\"y"] {
             let mut claude = tab(Agent::Claude);
             claude.model = Some(bad.into());
-            assert!(launch(&claude, &SessionStart::Fresh, &context).is_err(), "{bad:?}");
+            assert!(
+                launch(&claude, &SessionStart::Fresh, &context).is_err(),
+                "{bad:?}"
+            );
         }
         assert!(launch(&tab(Agent::Codex), &resume("id; rm"), &context).is_err());
         // Ordinary names pass.
@@ -1036,7 +1294,11 @@ mod tests {
         let homes = AgentHomes::of_user().expect("USERPROFILE");
         assert!(homes.claude_projects.ends_with(r".claude\projects"));
         assert!(homes.codex_sessions.ends_with(r".codex\sessions"));
-        assert!(homes.antigravity_last.ends_with(r"cache\last_conversations.json"));
+        assert!(
+            homes
+                .antigravity_last
+                .ends_with(r"cache\last_conversations.json")
+        );
     }
 
     #[test]
@@ -1054,7 +1316,10 @@ mod tests {
 
     #[test]
     fn claude_folder_names_match_claude_code() {
-        assert_eq!(claude_project_dir(Path::new(FOLDER)), "C--Users-justi-Documents-Git-graphql-react-js-fps");
+        assert_eq!(
+            claude_project_dir(Path::new(FOLDER)),
+            "C--Users-justi-Documents-Git-graphql-react-js-fps"
+        );
         assert_eq!(claude_project_dir(Path::new(r"C:\a\b\")), "C--a-b");
     }
 
@@ -1067,18 +1332,39 @@ mod tests {
         // Started with this id but never prompted: no transcript.
         assert!(!claude_has_conversation(&homes.claude_projects, folder, id));
         write(
-            &homes.claude_projects.join("C--Users-justi-Documents-Git-graphql-react-js-fps").join(format!("{id}.jsonl")),
+            &homes
+                .claude_projects
+                .join("C--Users-justi-Documents-Git-graphql-react-js-fps")
+                .join(format!("{id}.jsonl")),
             "{\"type\":\"user\"}\n",
         );
         assert!(claude_has_conversation(&homes.claude_projects, folder, id));
         // Another id in the same folder is not this conversation.
-        assert!(!claude_has_conversation(&homes.claude_projects, folder, "11111111-2222-3333-4444-555555555555"));
+        assert!(!claude_has_conversation(
+            &homes.claude_projects,
+            folder,
+            "11111111-2222-3333-4444-555555555555"
+        ));
         // A shortened folder name is found by the id alone.
         let other = "22222222-2222-3333-4444-555555555555";
-        write(&homes.claude_projects.join("C--very-long-name-cut-1a2b3c").join(format!("{other}.jsonl")), "{}\n");
-        assert!(claude_has_conversation(&homes.claude_projects, folder, other));
+        write(
+            &homes
+                .claude_projects
+                .join("C--very-long-name-cut-1a2b3c")
+                .join(format!("{other}.jsonl")),
+            "{}\n",
+        );
+        assert!(claude_has_conversation(
+            &homes.claude_projects,
+            folder,
+            other
+        ));
         // An id that is not a plain name never reaches the disk.
-        assert!(!claude_has_conversation(&homes.claude_projects, folder, r"..\..\x"));
+        assert!(!claude_has_conversation(
+            &homes.claude_projects,
+            folder,
+            r"..\..\x"
+        ));
     }
 
     /// A rollout file as Codex writes it, under the local day folder.
@@ -1101,6 +1387,40 @@ mod tests {
         write(&sessions.join(day).join(name), &text);
     }
 
+    #[test]
+    fn codex_transcripts_are_found_by_name_then_by_first_line_and_remembered() {
+        let home = TempDir::new("codex-transcripts");
+        let sessions = AgentHomes::in_home(&home.0).codex_sessions;
+        let started = "2026-11-20T06:00:00.000Z";
+        // Found by name in an older day folder, past newer folders and files.
+        codex_session(&sessions, "2026/11/20", "old-id", started, FOLDER);
+        codex_session(&sessions, "2026/11/27", "new-id", started, FOLDER);
+        codex_session(&sessions, "2026/12/01", "newer-id", started, FOLDER);
+        let old = sessions.join(r"2026\11\20\rollout-2026-11-20-old-id.jsonl");
+        assert_eq!(
+            codex_transcript_file(&sessions, "old-id"),
+            Some(old.clone())
+        );
+        // No file of that session, by name or first line.
+        assert_eq!(codex_transcript_file(&sessions, "missing-id"), None);
+
+        // Once found it is remembered, until the file goes away.
+        std::fs::remove_file(&old).expect("remove");
+        assert_eq!(codex_transcript_file(&sessions, "old-id"), None);
+        codex_session(&sessions, "2026/11/21", "old-id", started, FOLDER);
+        let moved = sessions.join(r"2026\11\21\rollout-2026-11-21-old-id.jsonl");
+        assert_eq!(codex_transcript_file(&sessions, "old-id"), Some(moved));
+
+        // A file whose name lacks the id is found by its first line.
+        let renamed = sessions.join(r"2026\11\27\rollout-2026-11-27-renamed.jsonl");
+        std::fs::rename(
+            sessions.join(r"2026\11\27\rollout-2026-11-27-new-id.jsonl"),
+            &renamed,
+        )
+        .expect("rename");
+        assert_eq!(codex_transcript_file(&sessions, "new-id"), Some(renamed));
+    }
+
     fn millis(text: &str) -> u64 {
         parse_utc_millis(text).expect("a time")
     }
@@ -1111,44 +1431,123 @@ mod tests {
         let sessions = AgentHomes::in_home(&home.0).codex_sessions;
         let other_folder = r"C:\Users\justi\Documents\Git\graphql-react\cozy-game";
         // Before either tab, in the same folder.
-        codex_session(&sessions, "2026/11/25", "old-session", "2026-11-26T01:00:00.000Z", FOLDER);
+        codex_session(
+            &sessions,
+            "2026/11/25",
+            "old-session",
+            "2026-11-26T01:00:00.000Z",
+            FOLDER,
+        );
         // Tab A started 06:00, tab B 06:05, both in js-fps.
-        codex_session(&sessions, "2026/11/26", "a-session", "2026-11-26T06:00:01.250Z", FOLDER);
-        codex_session(&sessions, "2026/11/26", "b-session", "2026-11-26T06:05:00.900Z", &FOLDER.to_lowercase());
+        codex_session(
+            &sessions,
+            "2026/11/26",
+            "a-session",
+            "2026-11-26T06:00:01.250Z",
+            FOLDER,
+        );
+        codex_session(
+            &sessions,
+            "2026/11/26",
+            "b-session",
+            "2026-11-26T06:05:00.900Z",
+            &FOLDER.to_lowercase(),
+        );
         // Another folder, after both.
-        codex_session(&sessions, "2026/11/26", "elsewhere", "2026-11-26T06:06:00.000Z", other_folder);
+        codex_session(
+            &sessions,
+            "2026/11/26",
+            "elsewhere",
+            "2026-11-26T06:06:00.000Z",
+            other_folder,
+        );
         // Not a session file.
         write(&sessions.join("2026/11/26/notes.jsonl"), "{}");
-        write(&sessions.join("2026/11/26/rollout-broken.jsonl"), "{\"type\":");
+        write(
+            &sessions.join("2026/11/26/rollout-broken.jsonl"),
+            "{\"type\":",
+        );
         let folder = Path::new(FOLDER);
-        let (a_started, b_started) = (millis("2026-11-26T06:00:00.000Z"), millis("2026-11-26T06:05:00.000Z"));
+        let (a_started, b_started) = (
+            millis("2026-11-26T06:00:00.000Z"),
+            millis("2026-11-26T06:05:00.000Z"),
+        );
 
         let id = |session: Option<CodexSession>| session.map(|session| session.id);
         // A asks first, then B.
-        assert_eq!(id(codex_session_for(&sessions, folder, a_started, &[])).as_deref(), Some("a-session"));
-        assert_eq!(id(codex_session_for(&sessions, folder, b_started, &["a-session"])).as_deref(), Some("b-session"));
+        assert_eq!(
+            id(codex_session_for(&sessions, folder, a_started, &[])).as_deref(),
+            Some("a-session")
+        );
+        assert_eq!(
+            id(codex_session_for(
+                &sessions,
+                folder,
+                b_started,
+                &["a-session"]
+            ))
+            .as_deref(),
+            Some("b-session")
+        );
         // B asks first, then A.
-        assert_eq!(id(codex_session_for(&sessions, folder, b_started, &[])).as_deref(), Some("b-session"));
-        assert_eq!(id(codex_session_for(&sessions, folder, a_started, &["b-session"])).as_deref(), Some("a-session"));
+        assert_eq!(
+            id(codex_session_for(&sessions, folder, b_started, &[])).as_deref(),
+            Some("b-session")
+        );
+        assert_eq!(
+            id(codex_session_for(
+                &sessions,
+                folder,
+                a_started,
+                &["b-session"]
+            ))
+            .as_deref(),
+            Some("a-session")
+        );
         // A session another tab has is never handed out again.
-        assert_eq!(codex_session_for(&sessions, folder, b_started, &["b-session"]), None);
+        assert_eq!(
+            codex_session_for(&sessions, folder, b_started, &["b-session"]),
+            None
+        );
         // A third tab started after both has no session yet.
-        assert_eq!(codex_session_for(&sessions, folder, millis("2026-11-26T06:10:00.000Z"), &[]), None);
+        assert_eq!(
+            codex_session_for(&sessions, folder, millis("2026-11-26T06:10:00.000Z"), &[]),
+            None
+        );
         // The folder written with a trailing slash still matches.
         let slashed = PathBuf::from(format!("{other_folder}\\"));
-        assert_eq!(id(codex_session_for(&sessions, &slashed, a_started, &[])).as_deref(), Some("elsewhere"));
+        assert_eq!(
+            id(codex_session_for(&sessions, &slashed, a_started, &[])).as_deref(),
+            Some("elsewhere")
+        );
 
         let found = codex_session_for(&sessions, folder, a_started, &[]).unwrap();
         assert_eq!(found.started, millis("2026-11-26T06:00:01.250Z"));
-        assert!(found.file.ends_with("2026/11/26/rollout-2026-11-26-a-session.jsonl"));
+        assert!(
+            found
+                .file
+                .ends_with("2026/11/26/rollout-2026-11-26-a-session.jsonl")
+        );
     }
 
     #[test]
     fn codex_day_folders_long_before_the_tab_are_skipped() {
         let home = TempDir::new("codex-days");
         let sessions = AgentHomes::in_home(&home.0).codex_sessions;
-        codex_session(&sessions, "2026/10/01", "october", "2026-10-01T10:00:00.000Z", FOLDER);
-        codex_session(&sessions, "2026/11/25", "yesterday", "2026-11-25T23:30:00.000Z", FOLDER);
+        codex_session(
+            &sessions,
+            "2026/10/01",
+            "october",
+            "2026-10-01T10:00:00.000Z",
+            FOLDER,
+        );
+        codex_session(
+            &sessions,
+            "2026/11/25",
+            "yesterday",
+            "2026-11-25T23:30:00.000Z",
+            FOLDER,
+        );
         let ids: Vec<String> = codex_sessions_since(&sessions, millis("2026-11-26T06:00:00.000Z"))
             .into_iter()
             .map(|session| session.id)
@@ -1170,10 +1569,16 @@ mod tests {
 }"#,
         );
         let id = "1faf0899-bf06-403b-9dd9-92da0d735b12";
-        assert_eq!(antigravity_conversation(&last, folder, &[]).as_deref(), Some(id));
+        assert_eq!(
+            antigravity_conversation(&last, folder, &[]).as_deref(),
+            Some(id)
+        );
         // A second Antigravity tab in the folder gets nothing (design.md, Risks).
         assert_eq!(antigravity_conversation(&last, folder, &[id]), None);
-        assert_eq!(antigravity_conversation(&last, Path::new(r"C:\elsewhere"), &[]), None);
+        assert_eq!(
+            antigravity_conversation(&last, Path::new(r"C:\elsewhere"), &[]),
+            None
+        );
     }
 
     // ------------------------------------------------------------ live Codex
@@ -1188,7 +1593,10 @@ mod tests {
         use windows_sys::Win32::System::Pipes::{
             ConnectNamedPipe, CreateNamedPipeW, PIPE_READMODE_BYTE, PIPE_TYPE_BYTE, PIPE_WAIT,
         };
-        let wide: Vec<u16> = std::ffi::OsStr::new(name).encode_wide().chain([0]).collect();
+        let wide: Vec<u16> = std::ffi::OsStr::new(name)
+            .encode_wide()
+            .chain([0])
+            .collect();
         // SAFETY: the name is live and nul-terminated; no security attributes.
         let handle = unsafe {
             CreateNamedPipeW(
@@ -1240,7 +1648,10 @@ mod tests {
     fn real_codex_notice_carries_the_session_id() {
         let home = PathBuf::from(std::env::var_os("USERPROFILE").expect("USERPROFILE"));
         let folder = home.join(r"Documents\Git\graphql-react\js-fps");
-        let pipe = format!(r"\\.\pipe\agent-deck-test-{}", uuid::Uuid::new_v4().simple());
+        let pipe = format!(
+            r"\\.\pipe\agent-deck-test-{}",
+            uuid::Uuid::new_v4().simple()
+        );
         let received = pipe_server(&pipe);
 
         let mut codex = tab(Agent::Codex);
@@ -1249,8 +1660,11 @@ mod tests {
         codex.effort = Some("low".into());
         let flags = AgentFlags::default();
         let hook = built_hook();
-        let context =
-            LaunchContext { flags: &flags, hook: &hook, claude_settings: Path::new("unused") };
+        let context = LaunchContext {
+            flags: &flags,
+            hook: &hook,
+            claude_settings: Path::new("unused"),
+        };
         let mut start = launch(&codex, &SessionStart::Fresh, &context).expect("launch");
         start.launch.args.push(
             "Reply with only the word ok. Do not run commands, read files or change anything."
@@ -1260,14 +1674,20 @@ mod tests {
         let output = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
         let collected = output.clone();
         let tab_started = u64::try_from(
-            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_millis(),
         )
         .unwrap();
         let terminal = crate::pty::Terminal::start(
             &codex.id,
             &pipe,
             &start.launch,
-            crate::pty::Size { cols: 120, rows: 40 },
+            crate::pty::Size {
+                cols: 120,
+                rows: 40,
+            },
             move |bytes| collected.lock().unwrap().extend_from_slice(&bytes),
             |_| {},
         )
@@ -1277,7 +1697,14 @@ mod tests {
         terminal.stop();
         let screen = crate::pty::tests::visible_text(&output.lock().unwrap());
         let line = line.unwrap_or_else(|_| {
-            let tail: String = screen.chars().rev().take(3000).collect::<Vec<_>>().into_iter().rev().collect();
+            let tail: String = screen
+                .chars()
+                .rev()
+                .take(3000)
+                .collect::<Vec<_>>()
+                .into_iter()
+                .rev()
+                .collect();
             panic!("no notice from Codex; its screen ended with:\n{tail}")
         });
         eprintln!("deck-hook sent: {}", line.trim());
@@ -1285,11 +1712,14 @@ mod tests {
         assert_eq!(event["tab"], codex.id.as_str());
         assert_eq!(event["agent"], "codex");
         assert_eq!(event["event"], "agent-turn-complete");
-        let session_id = event["sessionId"].as_str().expect("the notice carries the session id");
+        let session_id = event["sessionId"]
+            .as_str()
+            .expect("the notice carries the session id");
 
         // The id is the session's own: the same one its rollout file names.
         let sessions = AgentHomes::of_user().unwrap().codex_sessions;
-        let found = codex_session_for(&sessions, &folder, tab_started, &[]).expect("its rollout file");
+        let found =
+            codex_session_for(&sessions, &folder, tab_started, &[]).expect("its rollout file");
         eprintln!("rollout file: {}", found.file.display());
         assert_eq!(found.id, session_id);
     }
@@ -1300,7 +1730,12 @@ mod tests {
     /// the repo's `.claude` folder.
     fn claude_files(home: &Path, folder: &Path) -> std::collections::BTreeMap<PathBuf, Vec<u8>> {
         fn add(dir: &Path, files: &mut std::collections::BTreeMap<PathBuf, Vec<u8>>) {
-            for path in std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path()) {
+            for path in std::fs::read_dir(dir)
+                .into_iter()
+                .flatten()
+                .flatten()
+                .map(|e| e.path())
+            {
                 if path.is_dir() {
                     add(&path, files);
                 } else {
@@ -1311,7 +1746,10 @@ mod tests {
         let mut files = std::collections::BTreeMap::new();
         add(&folder.join(".claude"), &mut files);
         let user = home.join(".claude").join("settings.json");
-        files.insert(user.clone(), std::fs::read(&user).expect("the user's settings"));
+        files.insert(
+            user.clone(),
+            std::fs::read(&user).expect("the user's settings"),
+        );
         files
     }
 
@@ -1381,10 +1819,13 @@ mod tests {
         let before = claude_files(&home, &folder);
 
         let temp = TempDir::new("live-claude");
-        let settings = crate::hooks::claude_settings_file(&temp.0);
+        let settings = crate::hooks::claude_settings_file(&temp.0, false);
         let hook = built_hook();
-        crate::hooks::write_claude_settings(&settings, &hook).expect("hooks file");
-        let pipe = format!(r"\\.\pipe\agent-deck-test-{}", uuid::Uuid::new_v4().simple());
+        crate::hooks::write_claude_settings(&temp.0, &hook).expect("hooks file");
+        let pipe = format!(
+            r"\\.\pipe\agent-deck-test-{}",
+            uuid::Uuid::new_v4().simple()
+        );
         let (sender, events) = std::sync::mpsc::channel();
         let _server = crate::hooks::PipeServer::start(&pipe, move |event| {
             let _ = sender.send(event);
@@ -1396,13 +1837,20 @@ mod tests {
         claude.folder = folder.clone();
         claude.model = Some("haiku".into());
         // Ask before writing, whatever the app's usual flags are.
-        let flags = AgentFlags { claude: words("--permission-mode default"), ..AgentFlags::default() };
-        let context = LaunchContext { flags: &flags, hook: &hook, claude_settings: &settings };
+        let flags = AgentFlags {
+            claude: words("--permission-mode default"),
+            ..AgentFlags::default()
+        };
+        let context = LaunchContext {
+            flags: &flags,
+            hook: &hook,
+            claude_settings: &settings,
+        };
         let mut start = launch(&claude, &SessionStart::Fresh, &context).expect("launch");
-        start
-            .launch
-            .args
-            .push("Reply with only the word ok. Do not run commands, read files or change anything.".into());
+        start.launch.args.push(
+            "Reply with only the word ok. Do not run commands, read files or change anything."
+                .into(),
+        );
         let id = start.session_id.clone().expect("an id at once");
 
         let mut tracker = crate::status::Tracker::default();
@@ -1413,7 +1861,10 @@ mod tests {
             &claude.id,
             &pipe,
             &start.launch,
-            crate::pty::Size { cols: 120, rows: 40 },
+            crate::pty::Size {
+                cols: 120,
+                rows: 40,
+            },
             move |bytes| collected.lock().unwrap().extend_from_slice(&bytes),
             |_| {},
         )
@@ -1444,7 +1895,10 @@ mod tests {
 
         // A permission prompt, answered with the offered "yes".
         let file = temp.0.join("asked.txt");
-        live.enter(&format!("Use the Write tool to create the file {} containing ok", file.display()));
+        live.enter(&format!(
+            "Use the Write tool to create the file {} containing ok",
+            file.display()
+        ));
         live.until("UserPromptSubmit");
         assert_eq!(live.status, Some(Status::Running));
         let asked = live.until("PermissionRequest");
@@ -1467,17 +1921,28 @@ mod tests {
             .filter(|path| before.get(*path) != after.get(*path))
             .collect();
         assert!(changed.is_empty(), "changed: {changed:?}");
-        eprintln!("unchanged: {} files, among them the user's settings.json", after.len());
+        eprintln!(
+            "unchanged: {} files, among them the user's settings.json",
+            after.len()
+        );
     }
 
     /// Sets a file's last-written time, in seconds since 1970.
     fn written_at(file: &Path, seconds: u64) {
         let time = UNIX_EPOCH + std::time::Duration::from_secs(seconds);
-        File::options().write(true).open(file).unwrap().set_modified(time).unwrap();
+        File::options()
+            .write(true)
+            .open(file)
+            .unwrap()
+            .set_modified(time)
+            .unwrap();
     }
 
     fn resumable(id: &str, last_used: u64) -> Option<Conversation> {
-        Some(Conversation { id: id.into(), last_used })
+        Some(Conversation {
+            id: id.into(),
+            last_used,
+        })
     }
 
     #[test]
@@ -1488,13 +1953,20 @@ mod tests {
         assert_eq!(latest_conversation(&homes, Agent::Claude, folder), None);
 
         let project = homes.claude_projects.join(claude_project_dir(folder));
-        for (name, time) in [("older.jsonl", 100), ("newer.jsonl", 200), ("notes.txt", 300)] {
+        for (name, time) in [
+            ("older.jsonl", 100),
+            ("newer.jsonl", 200),
+            ("notes.txt", 300),
+        ] {
             write(&project.join(name), "{}");
             written_at(&project.join(name), time);
         }
         // A subagent's transcript, in the session's own folder.
         write(&project.join("older").join("agent.jsonl"), "{}");
-        assert_eq!(latest_conversation(&homes, Agent::Claude, folder), resumable("newer", 200));
+        assert_eq!(
+            latest_conversation(&homes, Agent::Claude, folder),
+            resumable("newer", 200)
+        );
         assert_eq!(latest_conversation(&homes, Agent::Shell, folder), None);
     }
 
@@ -1504,7 +1976,10 @@ mod tests {
         let homes = AgentHomes::in_home(&home.0);
         let folder = Path::new(FOLDER);
         let session = |day: &str, id: &str, cwd: &str, source: &str, time: u64| {
-            let file = homes.codex_sessions.join(day).join(format!("rollout-{id}.jsonl"));
+            let file = homes
+                .codex_sessions
+                .join(day)
+                .join(format!("rollout-{id}.jsonl"));
             let first = serde_json::json!({"type": "session_meta", "payload": {
                 "id": id, "timestamp": "2026-11-20T10:00:00.000Z", "cwd": cwd,
                 "thread_source": source,
@@ -1518,8 +1993,14 @@ mod tests {
         session("2026/11/20", "helper", FOLDER, "subagent", 600);
         session("2026/11/21", "elsewhere", r"C:\repos\other", "user", 700);
 
-        assert_eq!(latest_conversation(&homes, Agent::Codex, folder), resumable("resumed", 500));
-        assert_eq!(latest_conversation(&homes, Agent::Codex, Path::new(r"C:\none")), None);
+        assert_eq!(
+            latest_conversation(&homes, Agent::Codex, folder),
+            resumable("resumed", 500)
+        );
+        assert_eq!(
+            latest_conversation(&homes, Agent::Codex, Path::new(r"C:\none")),
+            None
+        );
     }
 
     #[test]
@@ -1527,29 +2008,51 @@ mod tests {
         let home = TempDir::new("last-agy");
         let homes = AgentHomes::in_home(&home.0);
         let folder = Path::new(FOLDER);
-        assert_eq!(latest_conversation(&homes, Agent::Antigravity, folder), None);
+        assert_eq!(
+            latest_conversation(&homes, Agent::Antigravity, folder),
+            None
+        );
 
         let map = serde_json::json!({ FOLDER: "abc" });
         write(&homes.antigravity_last, &map.to_string());
         let conversation = homes.antigravity_conversations.join("abc.db");
         write(&conversation, "");
         written_at(&conversation, 150);
-        assert_eq!(latest_conversation(&homes, Agent::Antigravity, folder), resumable("abc", 150));
+        assert_eq!(
+            latest_conversation(&homes, Agent::Antigravity, folder),
+            resumable("abc", 150)
+        );
 
         let prompt = |workspace: &str, millis: u64| {
             serde_json::json!({"workspace": workspace, "timestamp": millis}).to_string()
         };
-        let history = [prompt(FOLDER, 300_500), prompt(r"C:\other", 900_000), "not json".into()];
+        let history = [
+            prompt(FOLDER, 300_500),
+            prompt(r"C:\other", 900_000),
+            "not json".into(),
+        ];
         write(&homes.antigravity_history, &history.join("\n"));
-        assert_eq!(latest_conversation(&homes, Agent::Antigravity, folder), resumable("abc", 300));
+        assert_eq!(
+            latest_conversation(&homes, Agent::Antigravity, folder),
+            resumable("abc", 300)
+        );
     }
 
     #[test]
     fn utc_times_parse() {
         assert_eq!(parse_utc_millis("1970-01-01T00:00:00Z"), Some(0));
-        assert_eq!(parse_utc_millis("2026-11-26T06:04:19.170Z"), Some(1_795_673_059_170));
-        assert_eq!(parse_utc_millis("2026-11-26T06:04:19.1Z"), Some(1_795_673_059_100));
-        assert_eq!(parse_utc_millis("2024-02-29T12:00:00+00:00"), Some(1_709_208_000_000));
+        assert_eq!(
+            parse_utc_millis("2026-11-26T06:04:19.170Z"),
+            Some(1_795_673_059_170)
+        );
+        assert_eq!(
+            parse_utc_millis("2026-11-26T06:04:19.1Z"),
+            Some(1_795_673_059_100)
+        );
+        assert_eq!(
+            parse_utc_millis("2024-02-29T12:00:00+00:00"),
+            Some(1_709_208_000_000)
+        );
         assert_eq!(parse_utc_millis("2026-11-26 06:04:19"), None);
         assert_eq!(parse_utc_millis("2026-13-01T00:00:00Z"), None);
     }

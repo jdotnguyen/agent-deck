@@ -9,7 +9,8 @@ import { SearchAddon } from '@xterm/addon-search';
 import { WebglAddon } from '@xterm/addon-webgl';
 import { Terminal } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
-import type { Size } from './types.ts';
+import { isShiftEnter, newlineFor } from './newline.ts';
+import type { Agent, Size } from './types.ts';
 
 /** Used only if a session starts before the pane has ever had a size. */
 const FALLBACK_SIZE: Size = { cols: 80, rows: 24 };
@@ -24,6 +25,8 @@ interface View {
   run: number;
   /** The size the program was last told; null while it is not running. */
   told: Size | null;
+  /** What runs in it, which decides what Shift+Enter sends. */
+  agent: Agent | null;
 }
 
 export interface TerminalHandlers {
@@ -128,14 +131,26 @@ export class Terminals {
     if (this.visible !== null) this.views.get(this.visible)?.terminal.focus();
   }
 
+  /** Types `text` into `tab` as a paste, so a program that asks for it sees one. */
+  paste(tab: string, text: string): void {
+    const view = this.views.get(tab);
+    if (!view || text === '') return;
+    view.terminal.paste(text);
+    if (this.visible === tab) view.terminal.focus();
+  }
+
   /**
    * Clears `tab`'s terminal for a program about to start. Returns the size to
    * start it at, where to send its output, and what to call once it runs.
    */
-  start(tab: string): { size: Size; output(bytes: Uint8Array): void; started(): void } {
+  start(
+    tab: string,
+    agent: Agent,
+  ): { size: Size; output(bytes: Uint8Array): void; started(): void } {
     const view = this.view(tab);
     const run = ++view.run;
     view.told = null;
+    view.agent = agent;
     view.terminal.reset();
     // A hidden tab takes the size it will have when shown.
     const size = this.paneSize ?? FALLBACK_SIZE;
@@ -200,11 +215,35 @@ export class Terminals {
     terminal.onBinary((data) => {
       if (/^[\x00-\x7f]*$/.test(data)) this.handlers.input(tab, data);
     });
-    terminal.attachCustomKeyEventHandler((event) => clipboardKey(terminal, event));
-
-    const view: View = { terminal, fit, search, element, webgl: null, run: 0, told: null };
+    const view: View = {
+      terminal,
+      fit,
+      search,
+      element,
+      webgl: null,
+      run: 0,
+      told: null,
+      agent: null,
+    };
+    terminal.attachCustomKeyEventHandler(
+      (event) => this.newlineKey(tab, view, event) && clipboardKey(terminal, event),
+    );
     this.views.set(tab, view);
     return view;
+  }
+
+  /**
+   * Shift+Enter in an agent tab starts a new line in the prompt rather than
+   * sending it. Returning false leaves the key out of xterm.
+   */
+  private newlineKey(tab: string, view: View, event: KeyboardEvent): boolean {
+    if (!isShiftEnter(event)) return true;
+    const newline = view.agent === null ? null : newlineFor(view.agent);
+    if (newline === null) return true;
+    // Cancelling the keydown also stops the keypress, which xterm would send as `\r`.
+    event.preventDefault();
+    if (event.type === 'keydown') this.handlers.input(tab, newline);
+    return false;
   }
 
   private hide(): void {

@@ -24,8 +24,12 @@ fn run_hook(settings: &Path, event: &str, pipe: &str, input: &str) -> Output {
     let settings: serde_json::Value =
         serde_json::from_slice(&std::fs::read(settings).expect("settings")).expect("json");
     let hook = &settings["hooks"][event][0]["hooks"][0];
-    let args: Vec<&str> =
-        hook["args"].as_array().expect("args").iter().map(|arg| arg.as_str().unwrap()).collect();
+    let args: Vec<&str> = hook["args"]
+        .as_array()
+        .expect("args")
+        .iter()
+        .map(|arg| arg.as_str().unwrap())
+        .collect();
     let mut child = Command::new(hook["command"].as_str().expect("command"))
         .args(args)
         .env("AGENT_DECK_TAB", "tab-42")
@@ -36,26 +40,37 @@ fn run_hook(settings: &Path, event: &str, pipe: &str, input: &str) -> Output {
         .stderr(Stdio::piped())
         .spawn()
         .expect("start deck-hook");
-    child.stdin.take().expect("stdin").write_all(input.as_bytes()).expect("write the event");
+    child
+        .stdin
+        .take()
+        .expect("stdin")
+        .write_all(input.as_bytes())
+        .expect("write the event");
     child.wait_with_output().expect("deck-hook exits")
 }
 
 /// Claude Code adds a hook's output to its context, so there must be none.
 fn assert_quiet_success(output: &Output) {
     assert!(output.status.success(), "{}", output.status);
-    assert!(output.stdout.is_empty() && output.stderr.is_empty(), "{output:?}");
+    assert!(
+        output.stdout.is_empty() && output.stderr.is_empty(),
+        "{output:?}"
+    );
 }
 
 #[test]
 fn a_claude_hook_event_arrives_with_its_tab() {
     let dir = std::env::temp_dir().join(format!("agent-deck-hook-test-{}", uuid::Uuid::new_v4()));
-    let settings = hooks::claude_settings_file(&dir);
-    hooks::write_claude_settings(&settings, Path::new(env!("CARGO_BIN_EXE_deck-hook")))
+    let settings = hooks::claude_settings_file(&dir, false);
+    hooks::write_claude_settings(&dir, Path::new(env!("CARGO_BIN_EXE_deck-hook")))
         .expect("settings");
-    let pipe = format!(r"\\.\pipe\agent-deck-test-{}", uuid::Uuid::new_v4().simple());
+    let pipe = format!(
+        r"\\.\pipe\agent-deck-test-{}",
+        uuid::Uuid::new_v4().simple()
+    );
     let (sender, received) = mpsc::channel();
-    let server = hooks::PipeServer::start(&pipe, move |event| sender.send(event).unwrap())
-        .expect("serve");
+    let server =
+        hooks::PipeServer::start(&pipe, move |event| sender.send(event).unwrap()).expect("serve");
 
     // As Claude Code sends it.
     let input = r#"{
@@ -88,15 +103,32 @@ fn a_claude_hook_event_arrives_with_its_tab() {
         "tool_name": "Read",
         "tool_response": { "text": "x".repeat(4 << 20) },
     });
-    assert_quiet_success(&run_hook(&settings, "PostToolUse", &pipe, &large.to_string()));
+    assert_quiet_success(&run_hook(
+        &settings,
+        "PostToolUse",
+        &pipe,
+        &large.to_string(),
+    ));
     let event = received.recv_timeout(PATIENCE).expect("the event arrives");
-    assert_eq!((event.event.as_str(), event.detail.as_deref()), ("PostToolUse", Some("Read")));
+    assert_eq!(
+        (event.event.as_str(), event.detail.as_deref()),
+        ("PostToolUse", Some("Read"))
+    );
 
     // With the app gone the helper still succeeds, quietly and at once.
     drop(server);
     let started = std::time::Instant::now();
-    assert_quiet_success(&run_hook(&settings, "Stop", &pipe, r#"{"hook_event_name":"Stop"}"#));
-    assert!(started.elapsed() < Duration::from_secs(4), "{:?}", started.elapsed());
+    assert_quiet_success(&run_hook(
+        &settings,
+        "Stop",
+        &pipe,
+        r#"{"hook_event_name":"Stop"}"#,
+    ));
+    assert!(
+        started.elapsed() < Duration::from_secs(4),
+        "{:?}",
+        started.elapsed()
+    );
 
     std::fs::remove_dir_all(&dir).expect("clean up");
 }

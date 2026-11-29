@@ -1,4 +1,4 @@
-//! The status pipe server and the Claude hook settings file.
+//! The status pipe server and the Claude settings files.
 //!
 //! Uses nothing else of the app, so that `tests/claude_hooks.rs` can compile it
 //! beside the built `deck-hook`.
@@ -90,41 +90,49 @@ impl PipeServer {
         let mut pipe = create_instance(path, true)?;
         let closing = Arc::new(AtomicBool::new(false));
         let (name, stop) = (path.to_owned(), closing.clone());
-        let thread = std::thread::Builder::new().name("status pipe".into()).spawn(move || {
-            loop {
-                let connected = wait_for_client(&pipe);
-                if stop.load(Ordering::SeqCst) {
-                    return;
-                }
-                if let Err(error) = connected {
-                    eprintln!("status pipe: {error}");
-                    std::thread::sleep(Duration::from_millis(100));
-                    disconnect(&pipe);
-                    continue;
-                }
-                // The next instance exists before this one is read, so the next
-                // helper can connect and write meanwhile.
-                let next = create_instance(&name, false);
-                if let Some(event) = read_event(&pipe) {
-                    received(event);
-                }
-                match next {
-                    Ok(next) => pipe = next,
-                    Err(error) => {
+        let thread = std::thread::Builder::new()
+            .name("status pipe".into())
+            .spawn(move || {
+                loop {
+                    let connected = wait_for_client(&pipe);
+                    if stop.load(Ordering::SeqCst) {
+                        return;
+                    }
+                    if let Err(error) = connected {
                         eprintln!("status pipe: {error}");
+                        std::thread::sleep(Duration::from_millis(100));
                         disconnect(&pipe);
+                        continue;
+                    }
+                    // The next instance exists before this one is read, so the next
+                    // helper can connect and write meanwhile.
+                    let next = create_instance(&name, false);
+                    if let Some(event) = read_event(&pipe) {
+                        received(event);
+                    }
+                    match next {
+                        Ok(next) => pipe = next,
+                        Err(error) => {
+                            eprintln!("status pipe: {error}");
+                            disconnect(&pipe);
+                        }
                     }
                 }
-            }
-        })?;
-        Ok(PipeServer { path: path.to_owned(), closing, thread: Some(thread) })
+            })?;
+        Ok(PipeServer {
+            path: path.to_owned(),
+            closing,
+            thread: Some(thread),
+        })
     }
 }
 
 impl Drop for PipeServer {
     fn drop(&mut self) {
         self.closing.store(true, Ordering::SeqCst);
-        let Some(thread) = self.thread.take() else { return };
+        let Some(thread) = self.thread.take() else {
+            return;
+        };
         // Connecting ends the thread's wait for a client.
         while !thread.is_finished() {
             let _ = std::fs::OpenOptions::new().write(true).open(&self.path);
@@ -135,8 +143,15 @@ impl Drop for PipeServer {
 }
 
 fn create_instance(path: &str, first: bool) -> io::Result<File> {
-    let wide: Vec<u16> = std::ffi::OsStr::new(path).encode_wide().chain([0]).collect();
-    let first = if first { FILE_FLAG_FIRST_PIPE_INSTANCE } else { 0 };
+    let wide: Vec<u16> = std::ffi::OsStr::new(path)
+        .encode_wide()
+        .chain([0])
+        .collect();
+    let first = if first {
+        FILE_FLAG_FIRST_PIPE_INSTANCE
+    } else {
+        0
+    };
     // SAFETY: the name is live and nul-terminated. Without security attributes,
     // only this user, administrators and the system may write to the pipe.
     let handle = unsafe {
@@ -180,19 +195,32 @@ fn disconnect(pipe: &File) {
 /// The client's line, or `None` if it sent none that is an event.
 fn read_event(pipe: &File) -> Option<HookEvent> {
     let mut line = Vec::new();
-    BufReader::new(pipe.take(u64::from(LINE_LIMIT))).read_until(b'\n', &mut line).ok()?;
+    BufReader::new(pipe.take(u64::from(LINE_LIMIT)))
+        .read_until(b'\n', &mut line)
+        .ok()?;
     serde_json::from_slice(&line).ok()
 }
 
-/// `run\claude-hooks.json` in the app's data folder.
-pub fn claude_settings_file(data_dir: &Path) -> PathBuf {
-    data_dir.join("run").join("claude-hooks.json")
+/// The Claude Code plugin that is on only in three.js projects. Its MCP servers
+/// run several Node processes in every session that has it.
+const THREE_PLUGIN: &str = "parallax-threejs@synced";
+
+/// The settings file in the app's data folder for a tab whose folder is, or is
+/// not, in a three.js project: `run\claude-hooks-three.json` or
+/// `run\claude-hooks.json`.
+pub fn claude_settings_file(data_dir: &Path, three: bool) -> PathBuf {
+    let name = if three {
+        "claude-hooks-three.json"
+    } else {
+        "claude-hooks.json"
+    };
+    data_dir.join("run").join(name)
 }
 
-/// The settings every Claude Code tab gets through `--settings`, which adds
-/// them to the user's own: hooks that run `helper`. They run it directly, with
-/// no shell, so any path works.
-fn claude_settings(helper: &Path) -> serde_json::Value {
+/// The settings a Claude Code tab gets through `--settings`, which adds them to
+/// the user's own: hooks that run `helper`, and [`THREE_PLUGIN`] on or off. The
+/// hooks run the helper directly, with no shell, so any path works.
+fn claude_settings(helper: &Path, three: bool) -> serde_json::Value {
     let run = serde_json::json!({
         "type": "command",
         "command": helper.display().to_string(),
@@ -207,16 +235,23 @@ fn claude_settings(helper: &Path) -> serde_json::Value {
         "PreToolUse".into(),
         serde_json::json!([{ "matcher": ASKING_TOOLS, "hooks": [run] }]),
     );
-    serde_json::json!({ "hooks": hooks })
+    serde_json::json!({ "hooks": hooks, "enabledPlugins": { THREE_PLUGIN: three } })
 }
 
-/// Writes the hook settings to `file`. Done on each launch, before any tab
-/// starts, so it names the helper of the running copy.
-pub fn write_claude_settings(file: &Path, helper: &Path) -> io::Result<()> {
-    if let Some(dir) = file.parent() {
-        std::fs::create_dir_all(dir)?;
+/// Writes both settings files. Done on each launch, before any tab starts, so
+/// they name the helper of the running copy.
+pub fn write_claude_settings(data_dir: &Path, helper: &Path) -> io::Result<()> {
+    for three in [false, true] {
+        let file = claude_settings_file(data_dir, three);
+        if let Some(dir) = file.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        std::fs::write(
+            file,
+            serde_json::to_vec_pretty(&claude_settings(helper, three))?,
+        )?;
     }
-    std::fs::write(file, serde_json::to_vec_pretty(&claude_settings(helper))?)
+    Ok(())
 }
 
 #[cfg(test)]
@@ -228,7 +263,10 @@ mod tests {
     const PATIENCE: Duration = Duration::from_secs(10);
 
     fn test_pipe() -> String {
-        format!(r"\\.\pipe\agent-deck-test-{}", uuid::Uuid::new_v4().simple())
+        format!(
+            r"\\.\pipe\agent-deck-test-{}",
+            uuid::Uuid::new_v4().simple()
+        )
     }
 
     /// Writes `text` as a client does, waiting while the server is busy.
@@ -254,7 +292,10 @@ mod tests {
                 send(&path, "not json\n");
                 send(&path, "");
             }
-            send(&path, &format!("{{\"tab\":\"t{n}\",\"agent\":\"claude\",\"event\":\"Stop\"}}\n"));
+            send(
+                &path,
+                &format!("{{\"tab\":\"t{n}\",\"agent\":\"claude\",\"event\":\"Stop\"}}\n"),
+            );
         }
         for n in 0..50 {
             let event = received.recv_timeout(PATIENCE).expect("an event");
@@ -269,35 +310,66 @@ mod tests {
         // A second server cannot take over the same pipe.
         assert!(PipeServer::start(&path, |_| {}).is_err());
         drop(server);
-        assert!(std::fs::OpenOptions::new().write(true).open(&path).is_err(), "still listening");
+        assert!(
+            std::fs::OpenOptions::new().write(true).open(&path).is_err(),
+            "still listening"
+        );
     }
 
     #[test]
     fn the_settings_run_the_helper_for_each_event() {
         let helper = Path::new(r"C:\Program Files\agent-deck\deck-hook.exe");
-        let settings = claude_settings(helper);
+        let settings = claude_settings(helper, false);
         let hooks = settings["hooks"].as_object().expect("hooks");
-        assert_eq!(settings.as_object().unwrap().len(), 1, "nothing but hooks: {settings}");
+        assert_eq!(
+            settings.as_object().unwrap().len(),
+            2,
+            "hooks and the plugin: {settings}"
+        );
         assert_eq!(hooks.len(), CLAUDE_EVENTS.len() + 1);
         for (event, groups) in hooks {
             let command = &groups[0]["hooks"][0];
-            assert_eq!(command["command"], r"C:\Program Files\agent-deck\deck-hook.exe", "{event}");
+            assert_eq!(
+                command["command"], r"C:\Program Files\agent-deck\deck-hook.exe",
+                "{event}"
+            );
             assert_eq!(command["args"], serde_json::json!(["claude"]), "{event}");
         }
-        assert_eq!(hooks["PreToolUse"][0]["matcher"], "AskUserQuestion|ExitPlanMode");
+        assert_eq!(
+            hooks["PreToolUse"][0]["matcher"],
+            "AskUserQuestion|ExitPlanMode"
+        );
         assert_eq!(hooks["Stop"][0].get("matcher"), None);
     }
 
     #[test]
-    fn writing_the_settings_makes_the_folder_and_replaces_the_file() {
+    fn the_plugin_is_on_only_in_the_three_js_settings() {
+        for three in [false, true] {
+            let settings = claude_settings(Path::new("deck-hook.exe"), three);
+            assert_eq!(
+                settings["enabledPlugins"],
+                serde_json::json!({ THREE_PLUGIN: three })
+            );
+        }
+    }
+
+    #[test]
+    fn writing_the_settings_makes_the_folder_and_replaces_the_files() {
         let dir = std::env::temp_dir().join(format!("agent-deck-hooks-{}", uuid::Uuid::new_v4()));
-        let file = claude_settings_file(&dir);
-        assert!(file.ends_with(r"run\claude-hooks.json"));
-        write_claude_settings(&file, Path::new(r"C:\old\deck-hook.exe")).expect("first");
-        write_claude_settings(&file, Path::new(r"C:\new\deck-hook.exe")).expect("again");
-        let saved: serde_json::Value =
-            serde_json::from_slice(&std::fs::read(&file).expect("read")).expect("json");
-        assert_eq!(saved["hooks"]["Stop"][0]["hooks"][0]["command"], r"C:\new\deck-hook.exe");
+        assert!(claude_settings_file(&dir, false).ends_with(r"run\claude-hooks.json"));
+        assert!(claude_settings_file(&dir, true).ends_with(r"run\claude-hooks-three.json"));
+        write_claude_settings(&dir, Path::new(r"C:\old\deck-hook.exe")).expect("first");
+        write_claude_settings(&dir, Path::new(r"C:\new\deck-hook.exe")).expect("again");
+        for three in [false, true] {
+            let file = claude_settings_file(&dir, three);
+            let saved: serde_json::Value =
+                serde_json::from_slice(&std::fs::read(&file).expect("read")).expect("json");
+            assert_eq!(
+                saved["hooks"]["Stop"][0]["hooks"][0]["command"],
+                r"C:\new\deck-hook.exe"
+            );
+            assert_eq!(saved["enabledPlugins"][THREE_PLUGIN], three);
+        }
         std::fs::remove_dir_all(&dir).expect("clean up");
     }
 }

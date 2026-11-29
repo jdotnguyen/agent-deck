@@ -9,6 +9,7 @@
   import TerminalPane from './lib/components/TerminalPane.svelte';
   import UsageStrip from './lib/components/UsageStrip.svelte';
   import { Deck } from './lib/deck.svelte.ts';
+  import { sendDroppedFiles } from './lib/dropped.ts';
   import { mostUrgent } from './lib/rail.ts';
 
   const deck = new Deck();
@@ -55,18 +56,37 @@
     if (!event.repeat || key === 'tab') action();
   }
 
-  /** A file dropped on the window would otherwise replace the app with it. */
-  function noFiles(event: DragEvent) {
-    if (!event.dataTransfer?.types.includes('Files')) return;
+  /**
+   * The tab whose terminal a file is being dragged over, if it can take one:
+   * the visible tab, with the pointer over the terminal pane.
+   */
+  function dropTarget(event: DragEvent): string | null {
+    if (!(event.target instanceof Element) || !event.target.closest('.stage')) return null;
+    if (deck.question || deck.picker || paletteOpen || settingsOpen) return null;
+    return deck.rail.activeTab;
+  }
+
+  /**
+   * Files dropped on the terminal have their paths typed in. Anywhere else, a
+   * dropped file would replace the app with it, so it is refused.
+   */
+  function files(event: DragEvent) {
+    const transfer = event.dataTransfer;
+    if (!transfer?.types.includes('Files')) return;
     event.preventDefault();
-    event.dataTransfer.dropEffect = 'none';
+    const tab = dropTarget(event);
+    if (event.type === 'drop') {
+      if (tab !== null) sendDroppedFiles(tab, transfer.files);
+    } else {
+      transfer.dropEffect = tab === null ? 'none' : 'copy';
+    }
   }
 </script>
 
 <svelte:window
   onkeydowncapture={shortcut}
-  ondragover={noFiles}
-  ondrop={noFiles}
+  ondragover={files}
+  ondrop={files}
   onfocus={() => void deck.refreshBranches()}
 />
 

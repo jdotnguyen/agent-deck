@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod agents;
+mod dropped;
 mod hooks;
 mod procs;
 mod pty;
@@ -10,10 +11,13 @@ mod sessions;
 mod state;
 mod status;
 mod telemetry;
+mod telemetry_worker;
 mod usage;
 
 use tauri::plugin::TauriPlugin;
-use tauri::{AppHandle, Config, Emitter, Manager, RunEvent, Runtime, UserAttentionType, WindowEvent};
+use tauri::{
+    AppHandle, Config, Emitter, Manager, RunEvent, Runtime, UserAttentionType, WindowEvent,
+};
 
 /// Set only by tests, and read only by debug builds: the app keeps its window
 /// hidden, takes an identifier of its own so it never meets the user's running
@@ -31,9 +35,11 @@ fn main() {
         // Must stay the first plugin. A second copy exits while this one is set
         // up, so it never reaches the job, the sweep or the state, and cannot
         // end the first copy's sessions.
-        .plugin(tauri_plugin_single_instance::init(move |app, _args, _cwd| {
-            second_launch(app, hidden);
-        }))
+        .plugin(tauri_plugin_single_instance::init(
+            move |app, _args, _cwd| {
+                second_launch(app, hidden);
+            },
+        ))
         // Plugins are set up in this order, all before any window exists.
         .plugin(startup(hidden))
         // The picker's "browse" button.
@@ -66,7 +72,16 @@ fn main() {
                 statuses.focus(*focused);
             }
         })
-        .setup(move |_app| {
+        .setup(move |app| {
+            if let Some(window) = app.get_webview_window("main") {
+                let handle = app.handle().clone();
+                let listening = dropped::listen(&window, move |files| {
+                    let _ = handle.emit("files-dropped", files);
+                });
+                if let Err(error) = listening {
+                    eprintln!("dropped files cannot be read: {error}");
+                }
+            }
             if hidden {
                 eprintln!("test: ready");
             }
@@ -126,13 +141,28 @@ fn startup<R: Runtime>(hidden: bool) -> TauriPlugin<R> {
 /// Code's hook settings, the status tracker and the pipe the hooks report to.
 fn start_status_events<R: Runtime>(app: &AppHandle<R>, sessions: sessions::Sessions) {
     if let (Some(dir), Some(helper)) = (state::data_dir(), agents::hook_exe()) {
-        let file = hooks::claude_settings_file(&dir);
-        if let Err(error) = hooks::write_claude_settings(&file, &helper) {
-            eprintln!("could not write {}: {error}", file.display());
+        if let Err(error) = hooks::write_claude_settings(&dir, &helper) {
+            eprintln!(
+                "could not write Claude's settings in {}: {error}",
+                dir.display()
+            );
         }
     }
 
+    let telemetry = {
+        let sessions = sessions.clone();
+        let handle = app.clone();
+        telemetry_worker::TelemetryWorker::start(
+            move |tab| sessions.telemetry_reading(tab),
+            move |telemetry| {
+                let _ = handle.emit("tab-telemetry", telemetry);
+            },
+        )
+    };
+    app.manage(telemetry.clone());
+
     let handle = app.clone();
+    let worker = telemetry.clone();
     let statuses = status::Statuses::new(move |update| {
         if update.flash
             && let Some(window) = handle.get_webview_window("main")
@@ -146,26 +176,29 @@ fn start_status_events<R: Runtime>(app: &AppHandle<R>, sessions: sessions::Sessi
             None if update.status == status::Status::Finished => sessions.discover(&update.tab),
             None => {}
         }
-        let refresh_telemetry =
-            matches!(update.status, status::Status::Finished | status::Status::Waiting)
-                || update.session_id.is_some();
-        let tab_for_telemetry = update.tab.clone();
-        let _ = handle.emit("tab-status", update);
-        if refresh_telemetry {
-            let sessions = sessions.clone();
-            let handle = handle.clone();
-            std::thread::spawn(move || {
-                if let Some(telemetry) = sessions.read_telemetry(&tab_for_telemetry) {
-                    let _ = handle.emit("tab-telemetry", telemetry);
-                }
-            });
+        // A running turn is checked now and then; one that ended is read now.
+        worker.running(&update.tab, update.status == status::Status::Running);
+        if matches!(
+            update.status,
+            status::Status::Finished | status::Status::Waiting
+        ) || update.session_id.is_some()
+        {
+            worker.touch(&update.tab);
         }
+        let _ = handle.emit("tab-status", update);
     });
     statuses.start_ticking();
     app.manage(statuses.clone());
 
     // Without the pipe, Claude Code and Codex tabs get no events.
-    match hooks::PipeServer::start(hooks::pipe_path(), move |event| statuses.hook(&event)) {
+    let events = move |event: hooks::HookEvent| {
+        statuses.hook(&event);
+        // A tool call has finished, so the context has grown mid-turn.
+        if matches!(event.event.as_str(), "PostToolUse" | "PostToolUseFailure") {
+            telemetry.touch(&event.tab);
+        }
+    };
+    match hooks::PipeServer::start(hooks::pipe_path(), events) {
         Ok(server) => {
             app.manage(server);
         }
@@ -177,10 +210,12 @@ fn start_status_events<R: Runtime>(app: &AppHandle<R>, sessions: sessions::Sessi
 /// the background. A hidden test copy fetches nothing.
 fn start_usage<R: Runtime>(app: &AppHandle<R>, hidden: bool) {
     let handle = app.clone();
-    let clis = usage::Clis {
-        folder: state::data_dir().unwrap_or_else(std::env::temp_dir).join("run"),
-        home: std::env::var_os("USERPROFILE").unwrap_or_default().into(),
-    };
+    let clis = usage::Clis::new(
+        state::data_dir()
+            .unwrap_or_else(std::env::temp_dir)
+            .join("run"),
+        std::env::var_os("USERPROFILE").unwrap_or_default().into(),
+    );
     let limits = usage::Usage::new(state::usage_file(), clis, move |view| {
         let _ = handle.emit("usage-changed", view);
     });
