@@ -23,16 +23,26 @@ pub struct Repo {
 /// The git repos directly under `root`, by name, and then `root` itself. A
 /// root that cannot be read gives nothing.
 pub fn repos_under(root: &Path) -> Vec<Repo> {
-    let Ok(entries) = std::fs::read_dir(root) else { return Vec::new() };
+    let Ok(entries) = std::fs::read_dir(root) else {
+        return Vec::new();
+    };
     let mut repos: Vec<Repo> = entries
         .flatten()
         .map(|entry| entry.path())
         // A worktree or submodule has a `.git` file instead of a folder.
         .filter(|path| path.join(".git").exists())
-        .map(|path| Repo { name: folder_name(&path), path, root: false })
+        .map(|path| Repo {
+            name: folder_name(&path),
+            path,
+            root: false,
+        })
         .collect();
     repos.sort_by_key(|repo| repo.name.to_lowercase());
-    repos.push(Repo { name: folder_name(root), path: root.to_owned(), root: true });
+    repos.push(Repo {
+        name: folder_name(root),
+        path: root.to_owned(),
+        root: true,
+    });
     repos
 }
 
@@ -65,7 +75,11 @@ pub fn actions_in(file: &Path, folder: &Path) -> io::Result<Vec<Action>> {
         serde_json::from_slice(bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&bytes))?;
     let name = folder_name(folder).to_lowercase();
     let text = |action: &Value, key: &str| {
-        action.get(key).and_then(Value::as_str).filter(|text| !text.is_empty()).map(str::to_owned)
+        action
+            .get(key)
+            .and_then(Value::as_str)
+            .filter(|text| !text.is_empty())
+            .map(str::to_owned)
     };
     Ok(all
         .iter()
@@ -73,7 +87,12 @@ pub fn actions_in(file: &Path, folder: &Path) -> io::Result<Vec<Action>> {
         .and_then(|(_, actions)| actions.as_array())
         .into_iter()
         .flatten()
-        .filter_map(|action| Some(Action { name: text(action, "name")?, run: text(action, "run")? }))
+        .filter_map(|action| {
+            Some(Action {
+                name: text(action, "name")?,
+                run: text(action, "run")?,
+            })
+        })
         .collect())
 }
 
@@ -85,9 +104,18 @@ pub fn git_branch(folder: &Path) -> Option<String> {
         dot_git.join("HEAD")
     } else if dot_git.is_file() {
         let content = std::fs::read_to_string(&dot_git).ok()?;
-        let raw = content.lines().next()?.trim().strip_prefix("gitdir:")?.trim();
+        let raw = content
+            .lines()
+            .next()?
+            .trim()
+            .strip_prefix("gitdir:")?
+            .trim();
         let target = Path::new(raw);
-        let dir = if target.is_absolute() { target.to_owned() } else { folder.join(target) };
+        let dir = if target.is_absolute() {
+            target.to_owned()
+        } else {
+            folder.join(target)
+        };
         dir.join("HEAD")
     } else {
         return None;
@@ -199,7 +227,10 @@ mod tests {
         )
         .unwrap();
 
-        let dev = Action { name: "Dev server".into(), run: "call npm run dev".into() };
+        let dev = Action {
+            name: "Dev server".into(),
+            run: "call npm run dev".into(),
+        };
         let folder = Path::new(r"C:\repos\JS-FPS\");
         assert_eq!(actions_in(&file, folder).unwrap(), [dev]);
         assert_eq!(actions_in(&file, Path::new(r"C:\repos\other")).unwrap(), []);
@@ -216,7 +247,11 @@ mod tests {
         // Normal repo
         let normal = dir.0.join("normal");
         std::fs::create_dir_all(normal.join(".git")).unwrap();
-        std::fs::write(normal.join(".git").join("HEAD"), "ref: refs/heads/feat/hud\n").unwrap();
+        std::fs::write(
+            normal.join(".git").join("HEAD"),
+            "ref: refs/heads/feat/hud\n",
+        )
+        .unwrap();
         assert_eq!(git_branch(&normal).as_deref(), Some("feat/hud"));
 
         // Worktree (.git file pointing to external gitdir)
@@ -225,7 +260,11 @@ mod tests {
         std::fs::create_dir_all(&wt_gitdir).unwrap();
         std::fs::create_dir_all(&wt).unwrap();
         std::fs::write(wt_gitdir.join("HEAD"), "ref: refs/heads/main\n").unwrap();
-        std::fs::write(wt.join(".git"), format!("gitdir: {}\n", wt_gitdir.display())).unwrap();
+        std::fs::write(
+            wt.join(".git"),
+            format!("gitdir: {}\n", wt_gitdir.display()),
+        )
+        .unwrap();
         assert_eq!(git_branch(&wt).as_deref(), Some("main"));
 
         // Detached HEAD

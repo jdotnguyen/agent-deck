@@ -4,6 +4,7 @@
 import { tick } from 'svelte';
 import { loadMuted, playChime, saveMuted } from './alerts.ts';
 import * as backend from './backend.ts';
+import { dropText } from './dropped.ts';
 import { clearCommand } from './hud.ts';
 import * as model from './rail.ts';
 import { Terminals } from './terminals.ts';
@@ -120,6 +121,9 @@ export class Deck {
         await backend.onTabTelemetry((update) => {
           if (this.sessions[update.tab]) this.telemetry[update.tab] = update;
         }),
+      );
+      listening(
+        await backend.onFilesDropped(({ tab, paths }) => this.terminals.paste(tab, dropText(paths))),
       );
       const app = await backend.appLoad();
       if (stopped) return;
@@ -376,7 +380,7 @@ export class Deck {
     this.starts.set(id, number);
     const latest = () => this.starts.get(id) === number && this.sessions[id] !== undefined;
     this.sessions[id] = { ...NEW_SESSION };
-    const view = this.terminals.start(id);
+    const view = this.terminals.start(id, tab.agent);
     if (fresh) this.picked.delete(id);
     const resume = this.picked.get(id) ?? null;
     let heard = () => {};

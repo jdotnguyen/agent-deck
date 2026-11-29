@@ -82,7 +82,12 @@ pub struct Size {
 
 impl From<Size> for PtySize {
     fn from(size: Size) -> PtySize {
-        PtySize { cols: size.cols.max(1), rows: size.rows.max(1), pixel_width: 0, pixel_height: 0 }
+        PtySize {
+            cols: size.cols.max(1),
+            rows: size.rows.max(1),
+            pixel_width: 0,
+            pixel_height: 0,
+        }
     }
 }
 
@@ -125,7 +130,9 @@ impl Terminal {
         output: impl FnMut(Vec<u8>) + Send + 'static,
         exited: impl FnOnce(Exit) + Send + 'static,
     ) -> io::Result<Terminal> {
-        let pair = native_pty_system().openpty(size.into()).map_err(io::Error::other)?;
+        let pair = native_pty_system()
+            .openpty(size.into())
+            .map_err(io::Error::other)?;
         let mut command = portable_pty::CommandBuilder::new(&launch.program);
         command.args(&launch.args);
         command.cwd(&launch.folder);
@@ -134,13 +141,20 @@ impl Terminal {
         for (key, value) in &launch.env {
             command.env(key, value);
         }
-        let mut child = pair.slave.spawn_command(command).map_err(io::Error::other)?;
+        let mut child = pair
+            .slave
+            .spawn_command(command)
+            .map_err(io::Error::other)?;
         let process = child.process_id().and_then(procs::identify);
         let killer = Mutex::new(child.clone_killer());
         let reader = pair.master.try_clone_reader().map_err(io::Error::other)?;
-        let input = Arc::new(Mutex::new(pair.master.take_writer().map_err(io::Error::other)?));
-        let console =
-            Arc::new(Mutex::new(Some(Console { master: pair.master, _slave: pair.slave })));
+        let input = Arc::new(Mutex::new(
+            pair.master.take_writer().map_err(io::Error::other)?,
+        ));
+        let console = Arc::new(Mutex::new(Some(Console {
+            master: pair.master,
+            _slave: pair.slave,
+        })));
         let stopping = Arc::new(AtomicBool::new(false));
         let exited_flag = Arc::new(AtomicBool::new(false));
         let started = Instant::now();
@@ -185,7 +199,10 @@ impl Terminal {
 
         let waiter_console = console.clone();
         spawn("terminal waiter", move || {
-            let code = child.wait().map(|status| status.exit_code()).unwrap_or(u32::MAX);
+            let code = child
+                .wait()
+                .map(|status| status.exit_code())
+                .unwrap_or(u32::MAX);
             let exit = Instant::now();
             loop {
                 let latest = last_output.load(Ordering::Relaxed);
@@ -201,12 +218,22 @@ impl Terminal {
             let _ = code_sender.send(code);
         });
 
-        Ok(Terminal { console, input, process, killer, stopping, exited: exited_flag })
+        Ok(Terminal {
+            console,
+            input,
+            process,
+            killer,
+            stopping,
+            exited: exited_flag,
+        })
     }
 
     /// Types `bytes` into the program.
     pub fn write(&self, bytes: &[u8]) -> io::Result<()> {
-        let mut input = self.input.lock().map_err(|_| io::Error::other("input lock poisoned"))?;
+        let mut input = self
+            .input
+            .lock()
+            .map_err(|_| io::Error::other("input lock poisoned"))?;
         input.write_all(bytes)?;
         input.flush()
     }
@@ -214,7 +241,10 @@ impl Terminal {
     /// Tells the program its console now has `size`. Does nothing once the
     /// program has ended.
     pub fn resize(&self, size: Size) -> io::Result<()> {
-        let console = self.console.lock().map_err(|_| io::Error::other("console lock poisoned"))?;
+        let console = self
+            .console
+            .lock()
+            .map_err(|_| io::Error::other("console lock poisoned"))?;
         match console.as_ref() {
             Some(console) => console.master.resize(size.into()).map_err(io::Error::other),
             None => Ok(()),
@@ -255,7 +285,10 @@ impl Drop for Terminal {
 }
 
 fn spawn(name: &str, work: impl FnOnce() + Send + 'static) {
-    std::thread::Builder::new().name(name.into()).spawn(work).expect("start a terminal thread");
+    std::thread::Builder::new()
+        .name(name.into())
+        .spawn(work)
+        .expect("start a terminal thread");
 }
 
 fn millis_since(start: Instant) -> u64 {
@@ -341,7 +374,10 @@ pub struct Terminals {
 impl Terminals {
     /// `pipe` is the status pipe every tab's program is told about.
     pub fn new(pipe: String) -> Terminals {
-        Terminals { pipe, tabs: Mutex::new(HashMap::new()) }
+        Terminals {
+            pipe,
+            tabs: Mutex::new(HashMap::new()),
+        }
     }
 
     /// Starts `launch` in `tab`, ending what ran there before. Returns the
@@ -393,13 +429,18 @@ impl Terminals {
     fn with(&self, tab: &str, work: impl FnOnce(&Terminal) -> io::Result<()>) -> io::Result<()> {
         let tabs = self.lock()?;
         let terminal = tabs.get(tab).ok_or_else(|| {
-            io::Error::new(io::ErrorKind::NotFound, format!("no terminal for tab {tab}"))
+            io::Error::new(
+                io::ErrorKind::NotFound,
+                format!("no terminal for tab {tab}"),
+            )
         })?;
         work(terminal)
     }
 
     fn lock(&self) -> io::Result<std::sync::MutexGuard<'_, HashMap<String, Terminal>>> {
-        self.tabs.lock().map_err(|_| io::Error::other("terminals lock poisoned"))
+        self.tabs
+            .lock()
+            .map_err(|_| io::Error::other("terminals lock poisoned"))
     }
 }
 
@@ -412,7 +453,9 @@ pub fn terminal_write(
     tab: String,
     data: String,
 ) -> Result<(), String> {
-    terminals.write(&tab, data.as_bytes()).map_err(|error| error.to_string())
+    terminals
+        .write(&tab, data.as_bytes())
+        .map_err(|error| error.to_string())
 }
 
 #[tauri::command]
@@ -421,16 +464,20 @@ pub fn terminal_resize(
     tab: String,
     size: Size,
 ) -> Result<(), String> {
-    terminals.resize(&tab, size).map_err(|error| error.to_string())
+    terminals
+        .resize(&tab, size)
+        .map_err(|error| error.to_string())
 }
 
 #[tauri::command]
 pub fn terminal_stop(
     terminals: tauri::State<'_, Terminals>,
     statuses: tauri::State<'_, Statuses>,
+    telemetry: tauri::State<'_, crate::telemetry_worker::TelemetryWorker>,
     tab: String,
 ) -> Result<(), String> {
     statuses.remove(&tab);
+    telemetry.forget(&tab);
     terminals.stop(&tab).map_err(|error| error.to_string())
 }
 
@@ -440,7 +487,10 @@ pub(crate) mod tests {
     use tauri::ipc::{Channel, InvokeResponseBody};
 
     const PATIENCE: Duration = Duration::from_secs(20);
-    const SIZE: Size = Size { cols: 100, rows: 30 };
+    const SIZE: Size = Size {
+        cols: 100,
+        rows: 30,
+    };
     const PIPE: &str = r"\\.\pipe\agent-deck-test";
 
     /// A started terminal and what it has printed so far.
@@ -487,7 +537,11 @@ pub(crate) mod tests {
                 move |exit| exit_sender.send(exit).expect("report"),
             )
             .expect("start");
-            Watched { terminal, output, exit }
+            Watched {
+                terminal,
+                output,
+                exit,
+            }
         }
 
         fn exit(&self) -> Exit {
@@ -501,7 +555,11 @@ pub(crate) mod tests {
         fn wait_for(&self, needle: &str) {
             let deadline = Instant::now() + PATIENCE;
             while !self.text().contains(needle) {
-                assert!(Instant::now() < deadline, "never printed {needle:?}: {:?}", self.text());
+                assert!(
+                    Instant::now() < deadline,
+                    "never printed {needle:?}: {:?}",
+                    self.text()
+                );
                 std::thread::sleep(Duration::from_millis(20));
             }
         }
@@ -560,16 +618,32 @@ pub(crate) mod tests {
         let watched = Watched::start("cmd", &["/d", "/c", "echo hi"], here());
         let exit = watched.exit();
         assert!(watched.text().contains("hi"), "{:?}", watched.text());
-        assert_eq!(exit, Exit { code: 0, class: ExitClass::EndedByUser });
+        assert_eq!(
+            exit,
+            Exit {
+                code: 0,
+                class: ExitClass::EndedByUser
+            }
+        );
         // The opening cursor request was answered and left out.
         let output = watched.output.lock().unwrap();
-        assert!(!output.windows(CURSOR_REQUEST.len()).any(|bytes| bytes == CURSOR_REQUEST));
+        assert!(
+            !output
+                .windows(CURSOR_REQUEST.len())
+                .any(|bytes| bytes == CURSOR_REQUEST)
+        );
     }
 
     #[test]
     fn the_exit_code_is_reported() {
         let watched = Watched::start("cmd", &["/d", "/c", "exit 3"], here());
-        assert_eq!(watched.exit(), Exit { code: 3, class: ExitClass::Failed });
+        assert_eq!(
+            watched.exit(),
+            Exit {
+                code: 3,
+                class: ExitClass::Failed
+            }
+        );
         assert!(watched.terminal.has_exited());
     }
 
@@ -578,7 +652,11 @@ pub(crate) mod tests {
         let folder = std::env::temp_dir();
         let watched = Watched::start_with(
             "cmd",
-            &["/d", "/c", "cd & echo [%AGENT_DECK_TAB%] [%AGENT_DECK_PIPE%] [%EXTRA%]"],
+            &[
+                "/d",
+                "/c",
+                "cd & echo [%AGENT_DECK_TAB%] [%AGENT_DECK_PIPE%] [%EXTRA%]",
+            ],
             folder.clone(),
             SIZE,
             vec![("EXTRA".into(), "more".into())],
@@ -588,7 +666,10 @@ pub(crate) mod tests {
         let shown = folder.display().to_string();
         let shown = shown.trim_end_matches('\\').to_lowercase();
         assert!(text.to_lowercase().contains(&shown), "{shown} in {text:?}");
-        assert!(text.contains(&format!("[tab-1] [{PIPE}] [more]")), "{text:?}");
+        assert!(
+            text.contains(&format!("[tab-1] [{PIPE}] [more]")),
+            "{text:?}"
+        );
     }
 
     #[test]
@@ -598,10 +679,22 @@ pub(crate) mod tests {
                       Write-Output \"size=$($s.Width)x$($s.Height)\"";
         let watched = Watched::start(
             "powershell",
-            &["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script],
+            &[
+                "-NoLogo",
+                "-NoProfile",
+                "-NonInteractive",
+                "-Command",
+                script,
+            ],
             here(),
         );
-        watched.terminal.resize(Size { cols: 123, rows: 41 }).expect("resize");
+        watched
+            .terminal
+            .resize(Size {
+                cols: 123,
+                rows: 41,
+            })
+            .expect("resize");
         watched.terminal.write(b"go\r").expect("type");
         watched.wait_for("size=123x41");
         assert_eq!(watched.exit().code, 0);
@@ -644,21 +737,45 @@ pub(crate) mod tests {
         };
         let sender = exit_sender.clone();
         terminals
-            .start("a", &launch, SIZE, |_| {}, move |exit| sender.send(("a1", exit)).unwrap())
+            .start(
+                "a",
+                &launch,
+                SIZE,
+                |_| {},
+                move |exit| sender.send(("a1", exit)).unwrap(),
+            )
             .expect("start a");
         // Starting the tab again ends what ran there first.
         let sender = exit_sender.clone();
         terminals
-            .start("a", &launch, SIZE, |_| {}, move |exit| sender.send(("a2", exit)).unwrap())
+            .start(
+                "a",
+                &launch,
+                SIZE,
+                |_| {},
+                move |exit| sender.send(("a2", exit)).unwrap(),
+            )
             .expect("start a again");
         let (which, exit) = exits.recv_timeout(PATIENCE).expect("first one ended");
         assert_eq!((which, exit.class), ("a1", ExitClass::StoppedByApp));
 
         terminals.write("a", b"exit 0\r").expect("type");
         let (which, exit) = exits.recv_timeout(PATIENCE).expect("second one ended");
-        assert_eq!((which, exit), ("a2", Exit { code: 0, class: ExitClass::EndedByUser }));
+        assert_eq!(
+            (which, exit),
+            (
+                "a2",
+                Exit {
+                    code: 0,
+                    class: ExitClass::EndedByUser
+                }
+            )
+        );
 
-        assert_eq!(terminals.write("b", b"x").unwrap_err().kind(), io::ErrorKind::NotFound);
+        assert_eq!(
+            terminals.write("b", b"x").unwrap_err().kind(),
+            io::ErrorKind::NotFound
+        );
         terminals.stop("a").expect("stop");
         terminals.stop("a").expect("stopping again is fine");
 
@@ -666,7 +783,13 @@ pub(crate) mod tests {
         for tab in ["b", "c"] {
             let sender = exit_sender.clone();
             terminals
-                .start(tab, &launch, SIZE, |_| {}, move |exit| sender.send((tab, exit)).unwrap())
+                .start(
+                    tab,
+                    &launch,
+                    SIZE,
+                    |_| {},
+                    move |exit| sender.send((tab, exit)).unwrap(),
+                )
                 .expect("start");
         }
         terminals.stop_all();
@@ -675,7 +798,13 @@ pub(crate) mod tests {
             .map(|(tab, exit)| (tab, exit.class))
             .collect();
         ended.sort_by_key(|(tab, _)| *tab);
-        assert_eq!(ended, [("b", ExitClass::StoppedByApp), ("c", ExitClass::StoppedByApp)]);
+        assert_eq!(
+            ended,
+            [
+                ("b", ExitClass::StoppedByApp),
+                ("c", ExitClass::StoppedByApp)
+            ]
+        );
     }
 
     // ------------------------------------------------------------ 10 MB burst
@@ -713,7 +842,11 @@ pub(crate) mod tests {
             .filter_map(|child| {
                 // SAFETY: no pointers; a non-null result is a handle we own.
                 let handle = unsafe {
-                    OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_VM_READ, 0, child.pid)
+                    OpenProcess(
+                        PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_VM_READ,
+                        0,
+                        child.pid,
+                    )
                 };
                 (!handle.is_null())
                     .then(|| unsafe { std::os::windows::io::OwnedHandle::from_raw_handle(handle) })
@@ -740,7 +873,9 @@ pub(crate) mod tests {
         // Varied letters, so nothing is shortened as a run of one character.
         let alphabet: Vec<char> = ('a'..='z').chain('A'..='Z').chain('0'..='9').collect();
         for n in 0..LINES {
-            let filler: String = (0..92).map(|i| alphabet[(n * 7 + i * 13) % alphabet.len()]).collect();
+            let filler: String = (0..92)
+                .map(|i| alphabet[(n * 7 + i * 13) % alphabet.len()])
+                .collect();
             writeln!(text, "L{n:06} {filler}\r").expect("format");
         }
         std::fs::write(&source, &text).expect("write the source");
@@ -779,7 +914,11 @@ pub(crate) mod tests {
 
         let launch = Launch {
             program: "cmd".into(),
-            args: vec!["/d".into(), "/c".into(), format!("type {}", source.display())],
+            args: vec![
+                "/d".into(),
+                "/c".into(),
+                format!("type {}", source.display()),
+            ],
             folder: dir.clone(),
             env: vec![],
         };
@@ -788,7 +927,10 @@ pub(crate) mod tests {
             "burst",
             PIPE,
             &launch,
-            Size { cols: 200, rows: 50 },
+            Size {
+                cols: 200,
+                rows: 50,
+            },
             move |bytes| {
                 counted.fetch_add(bytes.len() as u64, Ordering::Relaxed);
                 sent.fetch_add(1, Ordering::Relaxed);
@@ -798,7 +940,9 @@ pub(crate) mod tests {
             move |exit| done.send(exit).expect("report"),
         )
         .expect("start");
-        let exit = finished.recv_timeout(Duration::from_secs(300)).expect("type finishes");
+        let exit = finished
+            .recv_timeout(Duration::from_secs(300))
+            .expect("type finishes");
         let elapsed = start.elapsed();
         sampling.store(false, Ordering::Relaxed);
         let (own_peak, host_peak) = sampler.join().expect("sampler");
@@ -812,7 +956,10 @@ pub(crate) mod tests {
             let marker = format!("L{n:06} ");
             match shown[from..].find(&marker) {
                 Some(at) => from += at + marker.len(),
-                None => panic!("line {n} missing or out of order; output in {}", raw_path.display()),
+                None => panic!(
+                    "line {n} missing or out of order; output in {}",
+                    raw_path.display()
+                ),
             }
         }
         let _ = std::fs::remove_dir_all(&dir);
@@ -852,7 +999,13 @@ pub(crate) mod tests {
         });
         let mut sent = Vec::new();
         let mut replies = Vec::new();
-        batch(queued, every, at, |bytes| sent.push(bytes), |answer| replies.push(answer.to_vec()));
+        batch(
+            queued,
+            every,
+            at,
+            |bytes| sent.push(bytes),
+            |answer| replies.push(answer.to_vec()),
+        );
         feeder.join().unwrap();
         (sent, replies)
     }
@@ -862,7 +1015,10 @@ pub(crate) mod tests {
         let data: Vec<u8> = (0..1_000_000u32).map(|n| (n % 251) as u8).collect();
         let chunks = data.chunks(10_007).map(<[u8]>::to_vec).collect();
         let (sent, replies) = batched(chunks, Duration::ZERO, FLUSH_EVERY, FLUSH_AT);
-        assert!(sent.iter().all(|piece| !piece.is_empty() && piece.len() <= FLUSH_AT));
+        assert!(
+            sent.iter()
+                .all(|piece| !piece.is_empty() && piece.len() <= FLUSH_AT)
+        );
         assert_eq!(sent.concat(), data);
         assert!(replies.is_empty());
     }
@@ -870,14 +1026,22 @@ pub(crate) mod tests {
     #[test]
     fn small_output_is_gathered_then_sent_after_a_short_wait() {
         let chunks = (0..5).map(|n| vec![b'a' + n]).collect();
-        let (sent, _) =
-            batched(chunks, Duration::from_millis(1), Duration::from_millis(500), FLUSH_AT);
+        let (sent, _) = batched(
+            chunks,
+            Duration::from_millis(1),
+            Duration::from_millis(500),
+            FLUSH_AT,
+        );
         assert_eq!(sent, vec![b"abcde".to_vec()]);
 
         // Chunks further apart than the wait go separately.
         let chunks = vec![b"a".to_vec(), b"b".to_vec()];
-        let (sent, _) =
-            batched(chunks, Duration::from_millis(150), Duration::from_millis(10), FLUSH_AT);
+        let (sent, _) = batched(
+            chunks,
+            Duration::from_millis(150),
+            Duration::from_millis(10),
+            FLUSH_AT,
+        );
         assert_eq!(sent, vec![b"a".to_vec(), b"b".to_vec()]);
     }
 
@@ -895,13 +1059,22 @@ pub(crate) mod tests {
         assert_eq!(replies, vec![CURSOR_AT_TOP_LEFT.to_vec()]);
 
         // Only at the very start.
-        let (sent, replies) =
-            batched(vec![b"x\x1b[6n".to_vec()], Duration::ZERO, FLUSH_EVERY, FLUSH_AT);
+        let (sent, replies) = batched(
+            vec![b"x\x1b[6n".to_vec()],
+            Duration::ZERO,
+            FLUSH_EVERY,
+            FLUSH_AT,
+        );
         assert_eq!(sent.concat(), b"x\x1b[6n");
         assert!(replies.is_empty());
 
         // Output that ends inside the request is still sent.
-        let (sent, replies) = batched(vec![b"\x1b".to_vec()], Duration::ZERO, FLUSH_EVERY, FLUSH_AT);
+        let (sent, replies) = batched(
+            vec![b"\x1b".to_vec()],
+            Duration::ZERO,
+            FLUSH_EVERY,
+            FLUSH_AT,
+        );
         assert_eq!(sent.concat(), b"\x1b");
         assert!(replies.is_empty());
     }

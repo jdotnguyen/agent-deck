@@ -130,8 +130,11 @@ impl Zone for SystemZone {
     }
 }
 
-type ZoneShift =
-    unsafe extern "system" fn(*const TIME_ZONE_INFORMATION, *const SYSTEMTIME, *mut SYSTEMTIME) -> i32;
+type ZoneShift = unsafe extern "system" fn(
+    *const TIME_ZONE_INFORMATION,
+    *const SYSTEMTIME,
+    *mut SYSTEMTIME,
+) -> i32;
 
 /// Runs one of Windows' two zone conversions on seconds since 1970. A time
 /// Windows cannot convert stays as it is.
@@ -139,8 +142,14 @@ fn shift(seconds: u64, convert: ZoneShift) -> u64 {
     /// 1601 to 1970 in the 100 ns ticks Windows counts.
     const EPOCH: u64 = 116_444_736_000_000_000;
     let ticks = seconds.saturating_mul(10_000_000).saturating_add(EPOCH);
-    let from = FILETIME { dwLowDateTime: ticks as u32, dwHighDateTime: (ticks >> 32) as u32 };
-    let mut to = FILETIME { dwLowDateTime: 0, dwHighDateTime: 0 };
+    let from = FILETIME {
+        dwLowDateTime: ticks as u32,
+        dwHighDateTime: (ticks >> 32) as u32,
+    };
+    let mut to = FILETIME {
+        dwLowDateTime: 0,
+        dwHighDateTime: 0,
+    };
     // SAFETY: every pointer is a live local, or null for the current time zone.
     let ok = unsafe {
         let mut given: SYSTEMTIME = std::mem::zeroed();
@@ -167,7 +176,12 @@ pub fn parse_claude(reply: &str, now: u64, zone: &impl Zone) -> Result<Fetched, 
     }
     let mut limits = Vec::new();
     let mut extra = Vec::new();
-    for line in reply.get("result").and_then(Value::as_str).unwrap_or("").lines() {
+    for line in reply
+        .get("result")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .lines()
+    {
         if let Some(line) = claude_limit(line) {
             let (label, minutes) = match line.window {
                 ClaudeWindow::Session => ("5 hour".to_owned(), FIVE_HOURS),
@@ -204,7 +218,11 @@ fn parse_json(reply: &str) -> Result<Value, Problem> {
 
 fn unrecognised(reply: &Value) -> Problem {
     let reason = "/usage was not recognised".to_owned();
-    if reply.get("num_turns").and_then(Value::as_u64).is_some_and(|turns| turns > 0) {
+    if reply
+        .get("num_turns")
+        .and_then(Value::as_u64)
+        .is_some_and(|turns| turns > 0)
+    {
         Problem::CalledModel(reason)
     } else {
         Problem::Failed(reason)
@@ -238,24 +256,38 @@ fn claude_limit(line: &str) -> Option<ClaudeLine<'_>> {
         None => (None, rest),
     };
     let (used, rest) = rest.strip_prefix(':')?.trim_start().split_once("% used")?;
-    let resets = rest.split_once("resets ").map(|(_, when)| when).filter(|when| !when.is_empty());
-    Some(ClaudeLine { window, scope, used: used.parse().ok()?, resets })
+    let resets = rest
+        .split_once("resets ")
+        .map(|(_, when)| when)
+        .filter(|when| !when.is_empty());
+    Some(ClaudeLine {
+        window,
+        scope,
+        used: used.parse().ok()?,
+        resets,
+    })
 }
 
 /// `Last 24h · 3657 requests · 57 sessions`, as the line the strip shows.
 fn claude_requests(line: &str) -> Option<String> {
     let rest = line.strip_prefix("Last ")?;
-    let window = ["24h", "7d"].into_iter().find(|window| rest.starts_with(window))?;
+    let window = ["24h", "7d"]
+        .into_iter()
+        .find(|window| rest.starts_with(window))?;
     // Something, then a number, then the word.
     fn count<'a>(text: &'a str, word: &str) -> Option<(&'a str, &'a str)> {
-        let start = text.find(|c: char| c.is_ascii_digit()).filter(|start| *start > 0)?;
+        let start = text
+            .find(|c: char| c.is_ascii_digit())
+            .filter(|start| *start > 0)?;
         let digits = &text[start..];
         let end = digits.find(|c: char| !c.is_ascii_digit())?;
         Some((&digits[..end], digits[end..].strip_prefix(word)?))
     }
     let (requests, rest) = count(&rest[window.len()..], " requests")?;
     let (sessions, _) = count(rest, " sessions")?;
-    Some(format!("Last {window}: {requests} requests in {sessions} sessions"))
+    Some(format!(
+        "Last {window}: {requests} requests in {sessions} sessions"
+    ))
 }
 
 /// When Claude Code says a limit resets, such as `Nov 27, 2:50pm (Zone)` or
@@ -268,14 +300,17 @@ pub fn reset_time(text: &str, now: u64, zone: &impl Zone) -> u64 {
 
 fn local_reset(text: &str, now: u64) -> Option<u64> {
     const DAY: u64 = 86_400;
-    const MONTHS: [&str; 12] =
-        ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    const MONTHS: [&str; 12] = [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ];
 
     // The date, if there is one: `Nov 27, ` or `Nov 27 at `.
     let dated = text.split_once(' ').and_then(|(month, rest)| {
         let month = MONTHS.iter().position(|name| *name == month)? as u32 + 1;
         let (day, rest) = number(rest, 1)?;
-        let rest = rest.strip_prefix(", ").or_else(|| rest.strip_prefix(" at "))?;
+        let rest = rest
+            .strip_prefix(", ")
+            .or_else(|| rest.strip_prefix(" at "))?;
         Some((month, day, rest))
     });
     let (date, text) = match dated {
@@ -304,11 +339,17 @@ fn local_reset(text: &str, now: u64) -> Option<u64> {
         let when = today * DAY + time;
         return Some(if when < now { when + DAY } else { when });
     };
-    let year = (1970..).take_while(|year| days(*year, 1, 1) <= Some(today)).last()?;
+    let year = (1970..)
+        .take_while(|year| days(*year, 1, 1) <= Some(today))
+        .last()?;
     // A day past the month's end, as in Feb 30, runs on into the next month.
     let in_year = |year: u32| Some(days(year, month, day)? * DAY + time);
     let when = in_year(year)?;
-    if when + 2 * DAY < now { in_year(year + 1) } else { Some(when) }
+    if when + 2 * DAY < now {
+        in_year(year + 1)
+    } else {
+        Some(when)
+    }
 }
 
 fn days(year: u32, month: u32, day: u32) -> Option<u64> {
@@ -354,14 +395,18 @@ pub fn parse_codex(result: &Value) -> Result<Fetched, Problem> {
     if let Some(plan) = rates["planType"].as_str().filter(|plan| !plan.is_empty()) {
         extra.push(format!("Plan: {plan}"));
     }
-    let free = result["rateLimitResetCredits"]["availableCount"].as_u64().unwrap_or(0);
+    let free = result["rateLimitResetCredits"]["availableCount"]
+        .as_u64()
+        .unwrap_or(0);
     if free > 0 {
         extra.push(format!("★ {free} free limit reset available"));
     }
     let credits = &rates["credits"];
     if credits["hasCredits"].as_bool() == Some(true) {
         let balance = &credits["balance"];
-        let balance = balance.as_str().map_or_else(|| balance.to_string(), str::to_owned);
+        let balance = balance
+            .as_str()
+            .map_or_else(|| balance.to_string(), str::to_owned);
         extra.push(format!("Credits: {balance}"));
     }
     fetched(limits, extra)
@@ -388,7 +433,11 @@ pub fn parse_antigravity(reply: &str) -> Result<Fetched, Problem> {
         return Err(unrecognised(&reply));
     }
     let mut limits = Vec::new();
-    for group in reply["command"]["data"]["groups"].as_array().into_iter().flatten() {
+    for group in reply["command"]["data"]["groups"]
+        .as_array()
+        .into_iter()
+        .flatten()
+    {
         let name = group["name"].as_str().unwrap_or("");
         let name = without_suffix(name, " models");
         let mut buckets: Vec<&Value> = group["buckets"].as_array().into_iter().flatten().collect();
@@ -405,7 +454,10 @@ pub fn parse_antigravity(reply: &str) -> Result<Fetched, Problem> {
                 group: name.to_owned(),
                 label: label.to_owned(),
                 used: (1000.0 * (1.0 - left)).round_ties_even() / 10.0,
-                reset: bucket["reset_time"].as_str().and_then(rfc3339_seconds).unwrap_or(0),
+                reset: bucket["reset_time"]
+                    .as_str()
+                    .and_then(rfc3339_seconds)
+                    .unwrap_or(0),
                 minutes,
                 note: String::new(),
             });
@@ -494,7 +546,9 @@ fn run(mut command: Command, timeout: Duration) -> Result<String, Problem> {
     let mut child = Running(command.spawn().map_err(|error| failed(error.to_string()))?);
     let output = collect(child.0.stdout.take());
     let errors = collect(child.0.stderr.take());
-    let output = output.recv_timeout(left()).map_err(|_| failed("timed out"))?;
+    let output = output
+        .recv_timeout(left())
+        .map_err(|_| failed("timed out"))?;
     let status = loop {
         match child.0.try_wait() {
             Ok(Some(status)) => break status,
@@ -520,8 +574,16 @@ fn read_rate_limits(mut command: Command, timeout: Duration) -> Result<Value, Pr
     let deadline = Instant::now() + timeout;
     command.stdin(Stdio::piped()).stderr(Stdio::null());
     let mut child = Running(command.spawn().map_err(|error| failed(error.to_string()))?);
-    let mut input = child.0.stdin.take().ok_or_else(|| failed("no input pipe"))?;
-    let output = child.0.stdout.take().ok_or_else(|| failed("no output pipe"))?;
+    let mut input = child
+        .0
+        .stdin
+        .take()
+        .ok_or_else(|| failed("no input pipe"))?;
+    let output = child
+        .0
+        .stdout
+        .take()
+        .ok_or_else(|| failed("no output pipe"))?;
     let (sender, lines) = mpsc::channel();
     std::thread::spawn(move || {
         for line in BufReader::new(output).lines().map_while(Result::ok) {
@@ -545,7 +607,9 @@ fn read_rate_limits(mut command: Command, timeout: Duration) -> Result<Value, Pr
             mpsc::RecvTimeoutError::Disconnected => failed("app server closed"),
         })?;
         // Notifications, and anything that is not JSON, are passed over.
-        let Ok(mut message) = serde_json::from_str::<Value>(&line) else { continue };
+        let Ok(mut message) = serde_json::from_str::<Value>(&line) else {
+            continue;
+        };
         match message["id"].as_u64() {
             Some(1) => {
                 send(json!({"method": "initialized"}))?;
@@ -553,7 +617,9 @@ fn read_rate_limits(mut command: Command, timeout: Duration) -> Result<Value, Pr
             }
             Some(2) => {
                 if let Some(error) = message.get("error").filter(|error| !error.is_null()) {
-                    return Err(failed(error["message"].as_str().unwrap_or("app server error")));
+                    return Err(failed(
+                        error["message"].as_str().unwrap_or("app server error"),
+                    ));
                 }
                 return Ok(message["result"].take());
             }
@@ -579,8 +645,14 @@ pub fn fetch(agent: Agent, program: &Path, folder: &Path) -> Result<Fetched, Pro
         }
         Agent::Codex => parse_codex(&read_rate_limits(tool(&["app-server"]), TIMEOUT)?),
         Agent::Antigravity => {
-            let command =
-                tool(&["-p", "/usage", "--output-format", "json", "--print-timeout", "25s"]);
+            let command = tool(&[
+                "-p",
+                "/usage",
+                "--output-format",
+                "json",
+                "--print-timeout",
+                "25s",
+            ]);
             parse_antigravity(&run(command, TIMEOUT)?)
         }
         Agent::Shell => Err(failed("a shell has no limits")),
@@ -591,7 +663,11 @@ pub fn fetch(agent: Agent, program: &Path, folder: &Path) -> Result<Fetched, Pro
 
 /// A limit's use now: once its reset has passed, none until the next fetch.
 pub fn live_used(limit: &Limit, now: u64) -> f64 {
-    if limit.reset > 0 && limit.reset <= now { 0.0 } else { limit.used }
+    if limit.reset > 0 && limit.reset <= now {
+        0.0
+    } else {
+        limit.used
+    }
 }
 
 /// What the rules know about one agent.
@@ -606,26 +682,42 @@ pub struct Standing<'a> {
 
 /// Antigravity's pool for a model, by the pool's name.
 fn pool<'a>(usage: &'a AgentUsage, name: &str) -> impl Iterator<Item = &'a Limit> {
-    usage.limits.iter().filter(move |limit| limit.group.eq_ignore_ascii_case(name))
+    usage
+        .limits
+        .iter()
+        .filter(move |limit| limit.group.eq_ignore_ascii_case(name))
 }
 
 const GEMINI_POOL: &str = "Gemini";
 const OTHER_POOL: &str = "Claude and GPT";
 
+/// Whether an Antigravity model draws on the "Claude and GPT" pool rather
+/// than the Gemini one.
+fn other_pool(model: &str) -> bool {
+    let model = model.to_ascii_lowercase();
+    model.contains("claude") || model.contains("gpt")
+}
+
 /// The five-hour and the weekly limit that stand for an agent. Antigravity has
 /// two pools; the one its default model draws on counts.
 pub fn headline_limits<'a>(standing: &Standing<'a>) -> Vec<&'a Limit> {
-    let Some(usage) = standing.usage else { return Vec::new() };
+    let Some(usage) = standing.usage else {
+        return Vec::new();
+    };
     let limits: Vec<&Limit> = if standing.agent == Agent::Antigravity {
-        let model = standing.default_model.to_ascii_lowercase();
-        let other = model.contains("claude") || model.contains("gpt");
+        let other = other_pool(standing.default_model);
         pool(usage, if other { OTHER_POOL } else { GEMINI_POOL }).collect()
     } else {
         usage.limits.iter().collect()
     };
     [FIVE_HOURS, WEEK]
         .into_iter()
-        .filter_map(|minutes| limits.iter().find(|limit| limit.minutes == minutes).copied())
+        .filter_map(|minutes| {
+            limits
+                .iter()
+                .find(|limit| limit.minutes == minutes)
+                .copied()
+        })
         .collect()
 }
 
@@ -637,16 +729,21 @@ pub fn low_limits<'a>(
     threshold: u8,
     now: u64,
 ) -> Vec<&'a Limit> {
-    let Some(usage) = standing.usage else { return Vec::new() };
+    let Some(usage) = standing.usage else {
+        return Vec::new();
+    };
     let picked = picked.unwrap_or("");
     let mut limits = headline_limits(standing);
     if standing.agent == Agent::Antigravity && !picked.is_empty() {
-        let model = picked.to_ascii_lowercase();
-        let other = model.starts_with("claude") || model.starts_with("gpt");
+        let other = other_pool(picked);
         limits = pool(usage, if other { OTHER_POOL } else { GEMINI_POOL }).collect();
     }
     if standing.agent == Agent::Claude {
-        let model = if picked.is_empty() { standing.default_model } else { picked };
+        let model = if picked.is_empty() {
+            standing.default_model
+        } else {
+            picked
+        };
         let model = model.to_lowercase();
         if !model.is_empty() {
             // The model's own weekly limit, such as `Week · Fable`.
@@ -724,11 +821,55 @@ pub struct Clis {
     pub folder: PathBuf,
     /// The user's folder, with the CLIs' settings.
     pub home: PathBuf,
+    programs: Programs,
 }
 
 impl Clis {
+    pub fn new(folder: PathBuf, home: PathBuf) -> Clis {
+        Clis {
+            folder,
+            home,
+            programs: Programs::default(),
+        }
+    }
+
     fn program(&self, agent: Agent) -> Option<PathBuf> {
-        agents::program_name(agent).and_then(agents::find_program)
+        self.programs.find(agent, || {
+            agents::program_name(agent).and_then(agents::find_program)
+        })
+    }
+}
+
+/// Where each agent's program was found, so that the `PATH` is searched only
+/// when the program has gone or a fetch with it failed.
+#[derive(Default)]
+struct Programs(Mutex<BTreeMap<Agent, PathBuf>>);
+
+impl Programs {
+    /// The program found before if it is still there, or what `search` finds.
+    /// Not finding it is not remembered: the next call searches again.
+    fn find(&self, agent: Agent, search: impl FnOnce() -> Option<PathBuf>) -> Option<PathBuf> {
+        let mut found = self
+            .0
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if let Some(program) = found.get(&agent).filter(|program| program.is_file()) {
+            return Some(program.clone());
+        }
+        let program = search();
+        match &program {
+            Some(program) => found.insert(agent, program.clone()),
+            None => found.remove(&agent),
+        };
+        program
+    }
+
+    /// A fetch with it failed: perhaps it was moved or replaced.
+    fn forget(&self, agent: Agent) {
+        self.0
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .remove(&agent);
     }
 }
 
@@ -740,7 +881,11 @@ impl Source for Clis {
     fn fetch(&self, agent: Agent) -> Result<Fetched, Problem> {
         let program = self.program(agent).ok_or_else(|| failed("not installed"))?;
         std::fs::create_dir_all(&self.folder).map_err(|error| failed(error.to_string()))?;
-        fetch(agent, &program, &self.folder)
+        let fetched = fetch(agent, &program, &self.folder);
+        if fetched.is_err() {
+            self.programs.forget(agent);
+        }
+        fetched
     }
 
     fn default_model(&self, agent: Agent) -> Option<String> {
@@ -785,7 +930,8 @@ pub struct Advice {
 #[derive(Default)]
 struct Fetching {
     running: bool,
-    /// When the last fetch started.
+    /// When a fetch was last due: when it started, or when its program was
+    /// looked for and not found.
     attempted: Option<u64>,
     error: Option<String>,
     /// The CLI called a model, so it is not asked again while the app runs.
@@ -883,14 +1029,21 @@ impl Usage {
         let mut inner = self.lock();
         let mut started = false;
         for agent in AGENTS {
-            let installed = self.0.source.installed(agent);
             let fetching = inner.fetching.entry(agent).or_default();
-            let recent = fetching.attempted.is_some_and(|at| now.saturating_sub(at) < age);
-            if !installed || fetching.running || fetching.stopped || recent {
+            let recent = fetching
+                .attempted
+                .is_some_and(|at| now.saturating_sub(at) < age);
+            if fetching.running || fetching.stopped || recent {
+                continue;
+            }
+            // Looking for the program is the costly part, so it is done only
+            // when a fetch is due. A program not found is looked for again at
+            // the next one.
+            fetching.attempted = Some(now);
+            if !self.0.source.installed(agent) {
                 continue;
             }
             fetching.running = true;
-            fetching.attempted = Some(now);
             started = true;
             let usage = self.clone();
             std::thread::spawn(move || {
@@ -919,7 +1072,14 @@ impl Usage {
         match result {
             Ok(Fetched { limits, extra }) => {
                 fetching.error = None;
-                inner.saved.insert(agent, AgentUsage { fetched: now, limits, extra });
+                inner.saved.insert(
+                    agent,
+                    AgentUsage {
+                        fetched: now,
+                        limits,
+                        extra,
+                    },
+                );
                 if let Some(saver) = &inner.saver
                     && let Err(error) = saver.save(&inner.saved)
                 {
@@ -1004,12 +1164,17 @@ impl Usage {
 
     fn lock(&self) -> MutexGuard<'_, Inner> {
         // A panic elsewhere leaves the limits usable.
-        self.0.inner.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+        self.0
+            .inner
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 }
 
 fn unix_now() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| since.as_secs())
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs())
 }
 
 // ---------------------------------------------------------------- app commands
@@ -1027,11 +1192,7 @@ pub fn usage_picker_opened(usage: tauri::State<'_, Usage>) {
 
 /// The low-quota warning and suggestions for the picker's current choice.
 #[tauri::command]
-pub fn usage_advice(
-    usage: tauri::State<'_, Usage>,
-    agent: Agent,
-    model: Option<String>,
-) -> Advice {
+pub fn usage_advice(usage: tauri::State<'_, Usage>, agent: Agent, model: Option<String>) -> Advice {
     let threshold = state::saved_settings().low_quota;
     usage.advice(agent, model.as_deref(), threshold, unix_now())
 }
@@ -1085,13 +1246,18 @@ mod tests {
     fn assert_launcher_parsed(agent: &str, parsed: Result<Fetched, Problem>) {
         let parsed = parsed.expect(agent);
         let expected = &json_of(EXPECTED)["parsed"][agent];
-        let limits: Vec<Limit> = serde_json::from_value(expected["limits"].clone()).expect("limits");
+        let limits: Vec<Limit> =
+            serde_json::from_value(expected["limits"].clone()).expect("limits");
         let extra: Vec<String> = serde_json::from_value(expected["extra"].clone()).expect("extra");
         assert_eq!(parsed, Fetched { limits, extra }, "{agent}");
     }
 
     fn codex_result() -> Value {
-        CODEX.lines().map(json_of).find(|message| message["id"] == 2).expect("the reply")["result"]
+        CODEX
+            .lines()
+            .map(json_of)
+            .find(|message| message["id"] == 2)
+            .expect("the reply")["result"]
             .clone()
     }
 
@@ -1113,11 +1279,17 @@ mod tests {
     #[test]
     fn a_usage_command_taken_for_a_prompt_is_told_apart() {
         let called = Problem::CalledModel("/usage was not recognised".into());
-        assert_eq!(parse_claude(CLAUDE_UNRECOGNISED, RECORDED, &UTC), Err(called.clone()));
+        assert_eq!(
+            parse_claude(CLAUDE_UNRECOGNISED, RECORDED, &UTC),
+            Err(called.clone())
+        );
         assert_eq!(parse_antigravity(ANTIGRAVITY_UNRECOGNISED), Err(called));
         // No sign of a model call: it may be asked again.
         let odd = Err(Problem::Failed("/usage was not recognised".into()));
-        assert_eq!(parse_claude(r#"{"result":"Not logged in"}"#, RECORDED, &UTC), odd);
+        assert_eq!(
+            parse_claude(r#"{"result":"Not logged in"}"#, RECORDED, &UTC),
+            odd
+        );
         assert_eq!(parse_antigravity(r#"{"status":"ERROR"}"#), odd);
     }
 
@@ -1129,14 +1301,20 @@ mod tests {
         assert_eq!(parse_codex(&json!({"rateLimits": {"primary": null}})), none);
         assert_eq!(parse_antigravity(r#"{"command":{"name":"usage"}}"#), none);
         let garbled = parse_claude("Update available!", RECORDED, &UTC).unwrap_err();
-        assert!(garbled.reason().starts_with("unexpected reply: "), "{garbled:?}");
+        assert!(
+            garbled.reason().starts_with("unexpected reply: "),
+            "{garbled:?}"
+        );
     }
 
     #[test]
     fn a_reset_that_cannot_be_read_keeps_the_words() {
         let reply = r#"{"num_turns":0,"result":"Current session: 5.5% used · resets in 2 hours"}"#;
         let limit = &parse_claude(reply, RECORDED, &UTC).expect("parsed").limits[0];
-        assert_eq!((limit.used, limit.reset, limit.note.as_str()), (5.5, 0, "resets in 2 hours"));
+        assert_eq!(
+            (limit.used, limit.reset, limit.note.as_str()),
+            (5.5, 0, "resets in 2 hours")
+        );
     }
 
     #[test]
@@ -1147,7 +1325,11 @@ mod tests {
             "credits": {"hasCredits": true, "balance": "12.50"}
         }});
         let parsed = parse_codex(&result).expect("parsed");
-        let labels: Vec<&str> = parsed.limits.iter().map(|limit| limit.label.as_str()).collect();
+        let labels: Vec<&str> = parsed
+            .limits
+            .iter()
+            .map(|limit| limit.label.as_str())
+            .collect();
         assert_eq!(labels, ["45m", "1d 2h"]);
         assert_eq!(span(4 * 3600 + 5 * 60), "4h 05m");
         assert_eq!(parsed.extra, ["Credits: 12.50"]);
@@ -1161,7 +1343,10 @@ mod tests {
         let expected = expected["resets"].as_array().expect("expected");
         assert_eq!(cases.len(), expected.len());
         for (case, expected) in cases.iter().zip(expected) {
-            let (now, text) = (case["now"].as_str().unwrap(), case["text"].as_str().unwrap());
+            let (now, text) = (
+                case["now"].as_str().unwrap(),
+                case["text"].as_str().unwrap(),
+            );
             let got = reset_time(text, seconds(&format!("{now}Z")), &UTC);
             assert_eq!(Some(got), expected.as_u64(), "{text:?} at {now}");
         }
@@ -1175,7 +1360,11 @@ mod tests {
 
     #[test]
     fn the_system_zone_goes_there_and_back() {
-        for time in ["2026-01-15T12:00:00Z", "2026-07-15T12:00:00Z", "2026-11-27T20:36:00Z"] {
+        for time in [
+            "2026-01-15T12:00:00Z",
+            "2026-07-15T12:00:00Z",
+            "2026-11-27T20:36:00Z",
+        ] {
             let utc = seconds(time);
             let local = SystemZone.local_of(utc);
             assert_eq!(local.abs_diff(utc) % (15 * 60), 0, "{time}");
@@ -1202,7 +1391,14 @@ mod tests {
 
     fn limit(used: f64, reset: u64, minutes: u32) -> Limit {
         let label = if minutes == WEEK { "Week" } else { "5 hour" };
-        Limit { group: String::new(), label: label.into(), used, reset, minutes, note: String::new() }
+        Limit {
+            group: String::new(),
+            label: label.into(),
+            used,
+            reset,
+            minutes,
+            note: String::new(),
+        }
     }
 
     #[test]
@@ -1270,9 +1466,14 @@ mod tests {
             for standing in &standings {
                 let key = key_of(standing.agent);
                 let expected = &expected["agents"][key];
-                let picked = case["agents"][key]["picked"].as_str().filter(|pick| !pick.is_empty());
+                let picked = case["agents"][key]["picked"]
+                    .as_str()
+                    .filter(|pick| !pick.is_empty());
                 let keys = |limits: Vec<&Limit>| -> Value {
-                    limits.iter().map(|limit| format!("{}|{}", limit.group, limit.label)).collect()
+                    limits
+                        .iter()
+                        .map(|limit| format!("{}|{}", limit.group, limit.label))
+                        .collect()
                 };
                 assert_eq!(
                     keys(headline_limits(standing)),
@@ -1291,6 +1492,63 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn antigravity_models_draw_on_one_pool_everywhere() {
+        let limit = |group: &str, minutes: u32, used: f64| Limit {
+            group: group.into(),
+            label: format!("{group} {minutes}"),
+            used,
+            reset: 0,
+            minutes,
+            note: String::new(),
+        };
+        let usage = AgentUsage {
+            fetched: 0,
+            limits: vec![
+                limit(GEMINI_POOL, FIVE_HOURS, 10.0),
+                limit(GEMINI_POOL, WEEK, 10.0),
+                limit(OTHER_POOL, FIVE_HOURS, 95.0),
+                limit(OTHER_POOL, WEEK, 20.0),
+            ],
+            extra: Vec::new(),
+        };
+        let standing = |default_model| Standing {
+            agent: Agent::Antigravity,
+            installed: true,
+            default_model,
+            usage: Some(&usage),
+        };
+        let groups = |limits: Vec<&Limit>| -> Vec<String> {
+            limits.iter().map(|limit| limit.group.clone()).collect()
+        };
+        let prefixed = "anthropic/claude-sonnet-5-5";
+        assert_eq!(
+            groups(headline_limits(&standing(prefixed))),
+            [OTHER_POOL, OTHER_POOL]
+        );
+        assert_eq!(
+            groups(low_limits(
+                &standing("gemini-4-neon-medium"),
+                Some(prefixed),
+                90,
+                1
+            )),
+            [OTHER_POOL]
+        );
+        assert_eq!(
+            groups(headline_limits(&standing("claude-opus-5-5-high"))),
+            [OTHER_POOL, OTHER_POOL]
+        );
+        // A Gemini pick checks only the Gemini pool, which has room.
+        let gemini = low_limits(
+            &standing("claude-opus-5-5-high"),
+            Some("gemini-4-neon-medium"),
+            5,
+            1,
+        );
+        assert_eq!(groups(gemini), [GEMINI_POOL, GEMINI_POOL]);
     }
 
     fn key_of(agent: Agent) -> &'static str {
@@ -1317,9 +1575,15 @@ mod tests {
     #[test]
     fn a_failed_command_gives_its_first_error_line() {
         let command = shell("cmd", &["/d", "/c", "echo no sign-in 1>&2 & exit 3"]);
-        assert_eq!(run(command, TIMEOUT), Err(Problem::Failed("no sign-in".into())));
+        assert_eq!(
+            run(command, TIMEOUT),
+            Err(Problem::Failed("no sign-in".into()))
+        );
         let silent = shell("cmd", &["/d", "/c", "exit 3"]);
-        assert_eq!(run(silent, TIMEOUT), Err(Problem::Failed("exit code 3".into())));
+        assert_eq!(
+            run(silent, TIMEOUT),
+            Err(Problem::Failed("exit code 3".into()))
+        );
     }
 
     #[test]
@@ -1331,7 +1595,11 @@ mod tests {
             run(command, Duration::from_millis(500)),
             Err(Problem::Failed("timed out".into()))
         );
-        assert!(started.elapsed() < Duration::from_secs(5), "{:?}", started.elapsed());
+        assert!(
+            started.elapsed() < Duration::from_secs(5),
+            "{:?}",
+            started.elapsed()
+        );
     }
 
     /// A stand-in for `codex app-server`.
@@ -1348,7 +1616,10 @@ mod tests {
     fn rate_limits_are_read_over_json_rpc() {
         let server = shell("powershell", &["-NoProfile", "-Command", APP_SERVER]);
         // It would wait for more requests for ever; it is ended after the reply.
-        assert_eq!(read_rate_limits(server, TIMEOUT), Ok(json!({"asked": true})));
+        assert_eq!(
+            read_rate_limits(server, TIMEOUT),
+            Ok(json!({"asked": true}))
+        );
     }
 
     #[test]
@@ -1369,6 +1640,8 @@ mod tests {
         replies: BTreeMap<Agent, Result<Fetched, Problem>>,
         missing: Vec<Agent>,
         calls: Vec<Agent>,
+        /// How often a program was looked for.
+        looked: usize,
     }
 
     #[derive(Clone, Default)]
@@ -1389,13 +1662,19 @@ mod tests {
 
     impl Source for Fake {
         fn installed(&self, agent: Agent) -> bool {
-            !self.0.lock().unwrap().missing.contains(&agent)
+            let mut script = self.0.lock().unwrap();
+            script.looked += 1;
+            !script.missing.contains(&agent)
         }
 
         fn fetch(&self, agent: Agent) -> Result<Fetched, Problem> {
             let mut script = self.0.lock().unwrap();
             script.calls.push(agent);
-            script.replies.get(&agent).cloned().unwrap_or_else(|| Err(failed("offline")))
+            script
+                .replies
+                .get(&agent)
+                .cloned()
+                .unwrap_or_else(|| Err(failed("offline")))
         }
 
         fn default_model(&self, _agent: Agent) -> Option<String> {
@@ -1437,14 +1716,20 @@ mod tests {
     }
 
     fn weekly(used: f64, reset: u64) -> Result<Fetched, Problem> {
-        Ok(Fetched { limits: vec![limit(used, reset, WEEK)], extra: Vec::new() })
+        Ok(Fetched {
+            limits: vec![limit(used, reset, WEEK)],
+            extra: Vec::new(),
+        })
     }
 
     struct TempFile(PathBuf);
 
     impl TempFile {
         fn new(name: &str) -> TempFile {
-            let unique = SystemTime::now().duration_since(UNIX_EPOCH).expect("clock").as_nanos();
+            let unique = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .expect("clock")
+                .as_nanos();
             let dir = std::env::temp_dir()
                 .join(format!("agent-deck-{name}-{}-{unique}", std::process::id()));
             TempFile(dir.join("usage.json"))
@@ -1478,6 +1763,78 @@ mod tests {
     }
 
     #[test]
+    fn a_found_program_is_reused_until_it_goes_or_fails() {
+        let dir = TempFile::new("programs").0.parent().unwrap().to_owned();
+        std::fs::create_dir_all(&dir).unwrap();
+        let codex = dir.join("codex.cmd");
+        std::fs::write(&codex, "").unwrap();
+        let programs = Programs::default();
+        let searches = std::cell::Cell::new(0);
+        let search = |found: Option<&Path>| {
+            searches.set(searches.get() + 1);
+            found.map(Path::to_owned)
+        };
+
+        // Found once, then reused while the file is there.
+        assert_eq!(
+            programs.find(Agent::Codex, || search(Some(&codex))),
+            Some(codex.clone())
+        );
+        assert_eq!(
+            programs.find(Agent::Codex, || search(None)),
+            Some(codex.clone())
+        );
+        assert_eq!(searches.get(), 1);
+
+        // A failed fetch forgets it, so the next call searches.
+        programs.forget(Agent::Codex);
+        assert_eq!(
+            programs.find(Agent::Codex, || search(Some(&codex))),
+            Some(codex.clone())
+        );
+        assert_eq!(searches.get(), 2);
+
+        // A program that has gone is searched for, and not finding it is not kept.
+        std::fs::remove_file(&codex).unwrap();
+        assert_eq!(programs.find(Agent::Codex, || search(None)), None);
+        assert_eq!(searches.get(), 3);
+
+        // Installed later: found at the next call.
+        std::fs::write(&codex, "").unwrap();
+        assert_eq!(
+            programs.find(Agent::Codex, || search(Some(&codex))),
+            Some(codex.clone())
+        );
+        assert_eq!(searches.get(), 4);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn programs_are_looked_for_only_when_a_fetch_is_due() {
+        let fake = Fake::default();
+        fake.0.lock().unwrap().missing.push(Agent::Antigravity);
+        let manager = Manager::new(None, &fake);
+        let start = unix_now();
+        // Ticks that fetch nothing, and so report nothing: only `refresh` looks.
+        let looked_at = |seconds: u64| {
+            fake.0.lock().unwrap().looked = 0;
+            manager.usage.tick(start + seconds);
+            let looked = fake.0.lock().unwrap().looked;
+            manager.settled();
+            looked
+        };
+        assert!(looked_at(0) >= 3, "the first tick looks for every agent");
+        for seconds in (15..REFRESH_EVERY).step_by(15) {
+            // Not even for Antigravity, which was not found.
+            assert_eq!(looked_at(seconds), 0, "{seconds} s after the first tick");
+        }
+        // Due again: found once more, including a newly installed Antigravity.
+        fake.0.lock().unwrap().missing.clear();
+        assert!(looked_at(REFRESH_EVERY) >= 3);
+        assert_eq!(fake.calls().len(), 2 + 3);
+    }
+
+    #[test]
     fn fetches_repeat_after_ten_minutes_or_two_for_the_picker() {
         let fake = Fake::default();
         let manager = Manager::new(None, &fake);
@@ -1492,7 +1849,9 @@ mod tests {
         assert_eq!(after(REFRESH_EVERY), 3);
 
         let picker = |seconds: u64| {
-            manager.usage.refresh(PICKER_REFRESH_AFTER, start + REFRESH_EVERY + seconds);
+            manager
+                .usage
+                .refresh(PICKER_REFRESH_AFTER, start + REFRESH_EVERY + seconds);
             manager.settled();
             fake.calls().len()
         };
@@ -1530,11 +1889,17 @@ mod tests {
     #[test]
     fn a_cli_that_called_a_model_is_not_asked_again() {
         let fake = Fake::default();
-        fake.reply(Agent::Claude, Err(Problem::CalledModel("/usage was not recognised".into())));
+        fake.reply(
+            Agent::Claude,
+            Err(Problem::CalledModel("/usage was not recognised".into())),
+        );
         let manager = Manager::new(None, &fake);
         let start = unix_now();
         manager.usage.tick(start);
-        assert_eq!(manager.settled()[0].error.as_deref(), Some("/usage was not recognised"));
+        assert_eq!(
+            manager.settled()[0].error.as_deref(),
+            Some("/usage was not recognised")
+        );
         fake.calls();
         manager.usage.tick(start + REFRESH_EVERY);
         let view = manager.settled();
@@ -1587,10 +1952,10 @@ mod tests {
     #[ignore = "asks the real CLIs for their limits"]
     fn real_usage_fetches() {
         let file = TempFile::new("usage-live");
-        let clis = Clis {
-            folder: file.0.parent().unwrap().to_owned(),
-            home: std::env::var_os("USERPROFILE").expect("USERPROFILE").into(),
-        };
+        let clis = Clis::new(
+            file.0.parent().unwrap().to_owned(),
+            std::env::var_os("USERPROFILE").expect("USERPROFILE").into(),
+        );
         let mut problems = Vec::new();
         for agent in AGENTS {
             if !clis.installed(agent) {

@@ -102,5 +102,14 @@ export const onTabStatus = (hear: (update: StatusUpdate) => void): Promise<Unlis
 export const onTabTelemetry = (hear: (telemetry: TabTelemetry) => void): Promise<UnlistenFn> =>
   listen<TabTelemetry>('tab-telemetry', (event) => hear(event.payload));
 
-export const onUsageChanged = (hear: (usage: AgentView[]) => void): Promise<UnlistenFn> =>
+/** Files were dropped on a tab's terminal; these are their paths. */
+export interface FilesDropped {
+  tab: string;
+  paths: string[];
+}
+
+export const onFilesDropped = (hear: (dropped: FilesDropped) => void): Promise<UnlistenFn> =>
+  listen<FilesDropped>('files-dropped', (event) => hear(event.payload));
+
+export const onUsageChanged =(hear: (usage: AgentView[]) => void): Promise<UnlistenFn> =>
   listen<AgentView[]>('usage-changed', (event) => hear(event.payload));

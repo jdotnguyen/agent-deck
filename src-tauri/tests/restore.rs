@@ -27,8 +27,7 @@ use std::time::{Duration, Instant, SystemTime};
 use serde_json::{Value, json};
 use windows_sys::Win32::Foundation::{FILETIME, HWND, LPARAM, STILL_ACTIVE};
 use windows_sys::Win32::System::Diagnostics::ToolHelp::{
-    CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW,
-    TH32CS_SNAPPROCESS,
+    CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
 };
 use windows_sys::Win32::System::ProcessStatus::{
     K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS, PROCESS_MEMORY_COUNTERS_EX,
@@ -116,7 +115,9 @@ struct Sandbox(PathBuf);
 
 impl Sandbox {
     fn new(name: &str) -> Sandbox {
-        let unique = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).expect("clock");
+        let unique = SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .expect("clock");
         let dir = std::env::temp_dir().join(format!(
             "agent-deck-{name}-{}-{}",
             std::process::id(),
@@ -137,7 +138,8 @@ impl Sandbox {
     }
 
     fn write_settings(&self, settings: Value) {
-        std::fs::write(self.data_dir().join("settings.json"), settings.to_string()).expect("settings");
+        std::fs::write(self.data_dir().join("settings.json"), settings.to_string())
+            .expect("settings");
     }
 
     fn write_state(&self, state: Value) {
@@ -157,7 +159,10 @@ impl Sandbox {
             if check(&state) {
                 return state;
             }
-            assert!(Instant::now() < deadline, "the state never had {what}: {state:#}");
+            assert!(
+                Instant::now() < deadline,
+                "the state never had {what}: {state:#}"
+            );
             std::thread::sleep(Duration::from_millis(50));
         }
     }
@@ -192,7 +197,12 @@ impl Sandbox {
                 }
             }
         });
-        App { child, created, lines, seen: Vec::new() }
+        App {
+            child,
+            created,
+            lines,
+            seen: Vec::new(),
+        }
     }
 }
 
@@ -240,11 +250,20 @@ fn open(pid: u32, access: u32) -> Option<OwnedHandle> {
 
 fn creation_time(pid: u32) -> Option<u64> {
     let process = open(pid, PROCESS_QUERY_LIMITED_INFORMATION)?;
-    let zero = FILETIME { dwLowDateTime: 0, dwHighDateTime: 0 };
+    let zero = FILETIME {
+        dwLowDateTime: 0,
+        dwHighDateTime: 0,
+    };
     let (mut created, mut exited, mut kernel, mut user) = (zero, zero, zero, zero);
     // SAFETY: a live handle and live out-pointers.
     let ok = unsafe {
-        GetProcessTimes(process.as_raw_handle(), &mut created, &mut exited, &mut kernel, &mut user)
+        GetProcessTimes(
+            process.as_raw_handle(),
+            &mut created,
+            &mut exited,
+            &mut kernel,
+            &mut user,
+        )
     };
     (ok != 0).then(|| (u64::from(created.dwHighDateTime) << 32) | u64::from(created.dwLowDateTime))
 }
@@ -277,7 +296,10 @@ fn tree(root: Proc) -> Vec<Proc> {
     while next < found.len() {
         let parent = found[next];
         next += 1;
-        for &(pid, _) in all.iter().filter(|(pid, ppid)| *ppid == parent.pid && *pid != parent.pid) {
+        for &(pid, _) in all
+            .iter()
+            .filter(|(pid, ppid)| *ppid == parent.pid && *pid != parent.pid)
+        {
             if found.iter().any(|known| known.pid == pid) {
                 continue;
             }
@@ -347,7 +369,11 @@ fn window_titled(pid: u32, wanted: &str) -> Option<HWND> {
         }
         1
     }
-    let mut search = Search { pid, wanted, found: None };
+    let mut search = Search {
+        pid,
+        wanted,
+        found: None,
+    };
     // SAFETY: the callback only uses `data` during this call.
     unsafe { EnumWindows(Some(look), (&raw mut search) as LPARAM) };
     search.found
@@ -371,11 +397,17 @@ fn group() -> Value {
 /// that restores exactly two and leaves nothing running; then a normal close
 /// that keeps both for the next launch.
 #[test]
-#[cfg_attr(not(feature = "custom-protocol"), ignore = "needs `npm run build` and `--features custom-protocol`")]
+#[cfg_attr(
+    not(feature = "custom-protocol"),
+    ignore = "needs `npm run build` and `--features custom-protocol`"
+)]
 fn a_relaunch_restores_what_the_user_did_not_end_and_leaves_nothing_behind() {
     let sandbox = Sandbox::new("restore");
     let runs = sandbox.fake("runs", "echo stand-in agent\r\nping -n 600 127.0.0.1 >nul");
-    let quits = sandbox.fake("quits", "echo stand-in agent, leaving\r\nping -n 4 127.0.0.1 >nul\r\nexit /b 0");
+    let quits = sandbox.fake(
+        "quits",
+        "echo stand-in agent, leaving\r\nping -n 4 127.0.0.1 >nul\r\nexit /b 0",
+    );
     sandbox.write_settings(json!({
         "programs": { "claude": runs, "codex": runs, "antigravity": quits },
     }));
@@ -397,22 +429,37 @@ fn a_relaunch_restores_what_the_user_did_not_end_and_leaves_nothing_behind() {
     for id in ["b", "a", "c"] {
         first.wait_for(&format!("test: started {id}"));
     }
-    let order: Vec<&String> = first.seen.iter().filter(|line| line.starts_with("test: started")).collect();
-    assert_eq!(order, ["test: started b", "test: started a", "test: started c"]);
+    let order: Vec<&String> = first
+        .seen
+        .iter()
+        .filter(|line| line.starts_with("test: started"))
+        .collect();
+    assert_eq!(
+        order,
+        ["test: started b", "test: started a", "test: started c"]
+    );
     // The Antigravity stand-in exits with 0 by itself: ended by the user.
     first.wait_for("test: exited c EndedByUser");
     let state = sandbox.state_when("c ended and a, b running", |state| {
-        tab(state, "c").is_some_and(|c| c["restore"] == false)
-            && recorded(state).len() == 2
+        tab(state, "c").is_some_and(|c| c["restore"] == false) && recorded(state).len() == 2
     });
-    assert!(tab(&state, "a").unwrap()["sessionId"].is_string(), "Claude's id is known at once");
+    assert!(
+        tab(&state, "a").unwrap()["sessionId"].is_string(),
+        "Claude's id is known at once"
+    );
     let mut first_programs: Vec<Proc> = Vec::new();
     for (id, root) in recorded(&state) {
         let tree = tree(root);
-        assert!(tree.len() >= 2, "tab {id}: the stand-in and its ping: {tree:?}");
+        assert!(
+            tree.len() >= 2,
+            "tab {id}: the stand-in and its ping: {tree:?}"
+        );
         first_programs.extend(tree);
     }
-    let first_app = Proc { pid: first.pid(), created: first.created };
+    let first_app = Proc {
+        pid: first.pid(),
+        created: first.created,
+    };
     let first_all = tree(first_app);
 
     // ---- forced kill: the job ends everything the app started
@@ -430,26 +477,38 @@ fn a_relaunch_restores_what_the_user_did_not_end_and_leaves_nothing_behind() {
         let programs = recorded(state);
         programs.len() == 2 && programs.iter().all(|(_, root)| root.is_running())
     });
-    let mut ids: Vec<&str> = tabs(&state).iter().map(|tab| tab["id"].as_str().unwrap()).collect();
+    let mut ids: Vec<&str> = tabs(&state)
+        .iter()
+        .map(|tab| tab["id"].as_str().unwrap())
+        .collect();
     ids.sort();
     assert_eq!(ids, ["a", "b"]);
     assert_eq!(state["activeTab"], "b");
     let mut second_programs = Vec::new();
     for (_, root) in recorded(&state) {
         assert!(root.is_running());
-        assert!(!first_programs.contains(&root), "a new program, not the old one");
+        assert!(
+            !first_programs.contains(&root),
+            "a new program, not the old one"
+        );
         second_programs.extend(tree(root));
     }
 
     // ---- normal close: saved with both still to restore, then all ended
-    let second_all = tree(Proc { pid: second.pid(), created: second.created });
+    let second_all = tree(Proc {
+        pid: second.pid(),
+        created: second.created,
+    });
     second.close_window();
     second.wait_for("test: closed");
     assert_all_gone(&second_programs, "after closing");
     assert_all_gone(&second_all, "after closing (whole tree)");
     let state = sandbox.state();
     assert_eq!(tabs(&state).len(), 2);
-    assert!(tabs(&state).iter().all(|tab| tab["restore"] == true), "{state:#}");
+    assert!(
+        tabs(&state).iter().all(|tab| tab["restore"] == true),
+        "{state:#}"
+    );
 }
 
 // ---------------------------------------------------------------- memory
@@ -472,7 +531,10 @@ fn memory(pid: u32) -> Option<(usize, usize)> {
 
 /// The app's whole tree: (processes, working set MB, private MB).
 fn tree_memory(app: &App) -> (usize, f64, f64) {
-    let all = tree(Proc { pid: app.pid(), created: app.created });
+    let all = tree(Proc {
+        pid: app.pid(),
+        created: app.created,
+    });
     let (mut working, mut private) = (0, 0);
     for proc in &all {
         let (w, p) = memory(proc.pid).unwrap_or_default();

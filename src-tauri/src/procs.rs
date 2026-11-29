@@ -18,8 +18,7 @@ use windows_sys::Win32::Foundation::{
     ERROR_ACCESS_DENIED, FILETIME, HANDLE, INVALID_HANDLE_VALUE, WAIT_OBJECT_0,
 };
 use windows_sys::Win32::System::Diagnostics::ToolHelp::{
-    CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW,
-    TH32CS_SNAPPROCESS,
+    CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
 };
 use windows_sys::Win32::System::JobObjects::{
     AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
@@ -29,8 +28,8 @@ use windows_sys::Win32::System::JobObjects::{
 use windows_sys::Win32::System::SystemInformation::GetSystemTimePreciseAsFileTime;
 use windows_sys::Win32::System::Threading::{
     GetCurrentProcess, GetExitCodeProcess, GetProcessTimes, OpenProcess, PROCESS_ACCESS_RIGHTS,
-    PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE,
-    PROCESS_TERMINATE, QueryFullProcessImageNameW, TerminateProcess, WaitForSingleObject,
+    PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE,
+    QueryFullProcessImageNameW, TerminateProcess, WaitForSingleObject,
 };
 
 /// `GetExitCodeProcess` reports this while the process is still running.
@@ -237,7 +236,11 @@ struct Member {
 /// Adds every running process in `snapshot` that is a child of a member and
 /// not yet in the tree, repeating until no more are found. Returns how many
 /// were added.
-fn add_descendants(tree: &mut Vec<Member>, snapshot: &[(u32, u32)], access: PROCESS_ACCESS_RIGHTS) -> usize {
+fn add_descendants(
+    tree: &mut Vec<Member>,
+    snapshot: &[(u32, u32)],
+    access: PROCESS_ACCESS_RIGHTS,
+) -> usize {
     let own_pid = std::process::id();
     let before = tree.len();
     let mut next = 0;
@@ -245,21 +248,31 @@ fn add_descendants(tree: &mut Vec<Member>, snapshot: &[(u32, u32)], access: PROC
         let (parent_pid, parent_created, parent_ended) =
             (tree[next].pid, tree[next].created, tree[next].ended_at);
         next += 1;
-        for &(pid, _) in snapshot.iter().filter(|&&(pid, ppid)| {
-            ppid == parent_pid && pid != own_pid && pid != parent_pid
-        }) {
+        for &(pid, _) in snapshot
+            .iter()
+            .filter(|&&(pid, ppid)| ppid == parent_pid && pid != own_pid && pid != parent_pid)
+        {
             if tree.iter().any(|member| member.pid == pid) {
                 continue;
             }
-            let Ok(process) = open(pid, access) else { continue };
+            let Ok(process) = open(pid, access) else {
+                continue;
+            };
             if !is_running(&process) {
                 continue;
             }
-            let Some(created) = creation_time(&process) else { continue };
+            let Some(created) = creation_time(&process) else {
+                continue;
+            };
             let is_child =
                 created >= parent_created && parent_ended.is_none_or(|ended| created <= ended);
             if is_child {
-                tree.push(Member { pid, created, ended_at: None, process });
+                tree.push(Member {
+                    pid,
+                    created,
+                    ended_at: None,
+                    process,
+                });
             }
         }
     }
@@ -310,11 +323,20 @@ fn is_running(process: &OwnedHandle) -> bool {
 }
 
 fn creation_time(process: &OwnedHandle) -> Option<u64> {
-    let zero = FILETIME { dwLowDateTime: 0, dwHighDateTime: 0 };
+    let zero = FILETIME {
+        dwLowDateTime: 0,
+        dwHighDateTime: 0,
+    };
     let (mut created, mut exited, mut kernel, mut user) = (zero, zero, zero, zero);
     // SAFETY: all four out-pointers are live locals.
     let ok = unsafe {
-        GetProcessTimes(raw(process), &mut created, &mut exited, &mut kernel, &mut user) != 0
+        GetProcessTimes(
+            raw(process),
+            &mut created,
+            &mut exited,
+            &mut kernel,
+            &mut user,
+        ) != 0
     };
     ok.then(|| filetime(created))
 }
@@ -324,14 +346,20 @@ fn image_name(process: &OwnedHandle) -> Option<String> {
     let mut len = buffer.len() as u32;
     // SAFETY: `buffer` holds `len` u16s, and the call writes at most that many.
     let ok = unsafe {
-        QueryFullProcessImageNameW(raw(process), PROCESS_NAME_WIN32, buffer.as_mut_ptr(), &mut len)
-            != 0
+        QueryFullProcessImageNameW(
+            raw(process),
+            PROCESS_NAME_WIN32,
+            buffer.as_mut_ptr(),
+            &mut len,
+        ) != 0
     };
     if !ok {
         return None;
     }
     let path = OsString::from_wide(&buffer[..len as usize]);
-    Path::new(&path).file_name().map(|name| name.to_string_lossy().into_owned())
+    Path::new(&path)
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
 }
 
 /// Ends the process and waits until it is gone. True if it is gone.
@@ -344,7 +372,10 @@ fn terminate(process: &OwnedHandle) -> bool {
 }
 
 fn now() -> u64 {
-    let mut time = FILETIME { dwLowDateTime: 0, dwHighDateTime: 0 };
+    let mut time = FILETIME {
+        dwLowDateTime: 0,
+        dwHighDateTime: 0,
+    };
     // SAFETY: `time` is a live local.
     unsafe { GetSystemTimePreciseAsFileTime(&mut time) };
     filetime(time)
@@ -437,7 +468,12 @@ mod tests {
     fn job_ends_grandchild_when_owner_is_killed() {
         let exe = std::env::current_exe().expect("test exe path");
         let mut helper = Command::new(exe)
-            .args(["procs::tests::job_helper", "--exact", "--ignored", "--nocapture"])
+            .args([
+                "procs::tests::job_helper",
+                "--exact",
+                "--ignored",
+                "--nocapture",
+            ])
             .env(JOB_HELPER_ENV, "1")
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
@@ -503,7 +539,10 @@ mod tests {
     fn wrong_creation_time_leaves_process_alone() {
         let (mut child, identity) = spawn_ping();
         let _reap = Reap(vec![identity.clone()]);
-        let stale = ProcessIdentity { created: identity.created + 1, ..identity.clone() };
+        let stale = ProcessIdentity {
+            created: identity.created + 1,
+            ..identity.clone()
+        };
 
         assert_eq!(end_tree(&stale), EndOutcome::Mismatch);
         assert!(is_alive(&identity));
@@ -515,7 +554,10 @@ mod tests {
     fn wrong_image_leaves_process_alone() {
         let (mut child, identity) = spawn_ping();
         let _reap = Reap(vec![identity.clone()]);
-        let stale = ProcessIdentity { image: "codex.exe".into(), ..identity.clone() };
+        let stale = ProcessIdentity {
+            image: "codex.exe".into(),
+            ..identity.clone()
+        };
 
         assert_eq!(end_tree(&stale), EndOutcome::Mismatch);
         assert!(is_alive(&identity));
@@ -566,11 +608,8 @@ mod tests {
                 { "id": "never-started" },
             ],
         });
-        let dir = std::env::temp_dir().join(format!(
-            "agent-deck-sweep-{}-{}",
-            std::process::id(),
-            now()
-        ));
+        let dir =
+            std::env::temp_dir().join(format!("agent-deck-sweep-{}-{}", std::process::id(), now()));
         std::fs::create_dir_all(&dir).expect("temp dir");
         let path = dir.join("state.json");
         std::fs::write(&path, state.to_string()).expect("seed state");
@@ -579,7 +618,10 @@ mod tests {
         std::fs::remove_dir_all(&dir).ok();
 
         let pids: Vec<_> = report.iter().map(|(record, _)| record.pid).collect();
-        assert_eq!(pids, vec![live_record.pid, reused_record.pid, gone_record.pid]);
+        assert_eq!(
+            pids,
+            vec![live_record.pid, reused_record.pid, gone_record.pid]
+        );
         // At least the ping; more if Windows gave it a console host of its own.
         assert!(
             matches!(report[0].1, EndOutcome::Ended { ended, failed: 0 } if ended >= 1),

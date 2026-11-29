@@ -2,6 +2,8 @@
 
 A lightweight Windows desktop session manager and terminal workspace for CLI coding agents (Claude Code, Codex, and Antigravity). Runs sessions in grouped vertical tabs with live status indicators, quota/usage visibility, and automatic session restore across restarts. Built with Tauri 2, Rust, Svelte 5, and xterm.js. Specs live in `openspec/specs/`.
 
+Claude Code tabs in a three.js project (a `package.json` in the tab's folder, or above it in the same repository, that depends on `three`) start with the `parallax-threejs@synced` plugin on. All other Claude Code tabs start with it off.
+
 ## Requirements
 
 - Windows 11 with WebView2

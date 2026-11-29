@@ -10,7 +10,7 @@
 //! the app's one, fed by the terminals, the status pipe and a ticking thread.
 
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
@@ -30,8 +30,12 @@ const STEADY: Duration = Duration::from_secs(1);
 /// A running program that has printed nothing for this long has finished.
 const QUIET: Duration = Duration::from_secs(5);
 
-/// How often [`QUIET`] is checked.
+/// How often [`QUIET`] is checked, while some tab can go quiet.
 const TICK: Duration = Duration::from_millis(250);
+
+/// The longest the ticker sleeps while no tab can go quiet, in case a wake-up
+/// were ever missed.
+const ASLEEP_AT_MOST: Duration = Duration::from_secs(5);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase", tag = "kind")]
@@ -46,7 +50,9 @@ pub enum Status {
     /// The program exited with code 0.
     Ended,
     /// The program exited with another code.
-    Failed { code: u32 },
+    Failed {
+        code: u32,
+    },
 }
 
 /// What the frontend hears when a tab's status, mark or session id changes.
@@ -82,6 +88,12 @@ impl TabStatus {
         matches!(self.status, Status::Ended | Status::Failed { .. })
     }
 
+    /// Running on a steady run of output, which ends when the output stops.
+    /// Claude Code's tabs have no steady run: their hooks say when they finish.
+    fn may_go_quiet(&self) -> bool {
+        self.status == Status::Running && self.steady.is_some()
+    }
+
     /// Whether the event is from the kind of agent the tab runs.
     fn reports(&self, event: &HookEvent) -> bool {
         matches!(
@@ -115,7 +127,9 @@ impl TabStatus {
                 Some(Status::Waiting)
             }
             "Notification" => match detail? {
-                "permission_prompt" | "elicitation_dialog" | "elicitation_url_dialog"
+                "permission_prompt"
+                | "elicitation_dialog"
+                | "elicitation_url_dialog"
                 | "agent_needs_input" => Some(self.wait(event)),
                 // Sent a minute after a turn ends. It is news only if the turn
                 // ended with no `Stop`, as an interrupted one does.
@@ -159,7 +173,12 @@ pub struct Tracker {
 impl Default for Tracker {
     fn default() -> Tracker {
         // The window starts focused, and reports only changes.
-        Tracker { tabs: HashMap::new(), runs: 0, open: None, focused: true }
+        Tracker {
+            tabs: HashMap::new(),
+            runs: 0,
+            open: None,
+            focused: true,
+        }
     }
 }
 
@@ -200,7 +219,11 @@ impl Tracker {
         };
         state.steady = Some((first, now));
         let working = state.status == Status::Starting || now.duration_since(first) >= STEADY;
-        if working { self.set(tab, Status::Running) } else { None }
+        if working {
+            self.set(tab, Status::Running)
+        } else {
+            None
+        }
     }
 
     /// Finishes the running tabs whose output has stopped.
@@ -208,14 +231,24 @@ impl Tracker {
         let quiet: Vec<String> = self
             .tabs
             .iter()
-            .filter(|(_, state)| state.status == Status::Running)
-            // Claude Code's tabs have no steady run.
+            .filter(|(_, state)| state.may_go_quiet())
             .filter(|(_, state)| {
-                state.steady.is_some_and(|(_, latest)| now.duration_since(latest) >= QUIET)
+                state
+                    .steady
+                    .is_some_and(|(_, latest)| now.duration_since(latest) >= QUIET)
             })
             .map(|(tab, _)| tab.clone())
             .collect();
-        quiet.iter().filter_map(|tab| self.set(tab, Status::Finished)).collect()
+        quiet
+            .iter()
+            .filter_map(|tab| self.set(tab, Status::Finished))
+            .collect()
+    }
+
+    /// Whether [`Tracker::tick`] could finish any tab, now or later without
+    /// another change. Until then there is nothing to check.
+    pub fn can_go_quiet(&self) -> bool {
+        self.tabs.values().any(TabStatus::may_go_quiet)
     }
 
     /// An event from the status pipe.
@@ -234,14 +267,20 @@ impl Tracker {
         let next = state.after(event);
         let changed = next.and_then(|status| self.set(&event.tab, status));
         changed.or_else(|| {
-            new_id.then(|| self.tabs.get(&event.tab).map(|state| report(&event.tab, state, false)))?
+            new_id.then(|| {
+                self.tabs
+                    .get(&event.tab)
+                    .map(|state| report(&event.tab, state, false))
+            })?
         })
     }
 
     /// The program exited. A stop by the app says nothing: the tab is being
     /// closed or started again, or the app is closing.
     pub fn exit(&mut self, tab: &str, run: u64, exit: Exit) -> Option<Update> {
-        self.tabs.get(tab).filter(|state| state.run == run && !state.has_exited())?;
+        self.tabs
+            .get(tab)
+            .filter(|state| state.run == run && !state.has_exited())?;
         let status = match exit.class {
             ExitClass::StoppedByApp => return None,
             ExitClass::EndedByUser => Status::Ended,
@@ -277,7 +316,10 @@ impl Tracker {
         // Seen only if it is the open tab of the window the user is in.
         let watched = self.focused && self.open.as_deref() == Some(tab);
         let focused = self.focused;
-        let state = self.tabs.get_mut(tab).filter(|state| state.status != status)?;
+        let state = self
+            .tabs
+            .get_mut(tab)
+            .filter(|state| state.status != status)?;
         state.status = status;
         let calls = matches!(status, Status::Waiting | Status::Finished) && !watched;
         state.marked |= calls;
@@ -299,7 +341,13 @@ fn report(tab: &str, state: &TabStatus, flash: bool) -> Update {
 
 /// The app's tracker and where its updates go. Clones share both.
 #[derive(Clone)]
-pub struct Statuses(Arc<Mutex<Shared>>);
+pub struct Statuses(Arc<Inner>);
+
+struct Inner {
+    shared: Mutex<Shared>,
+    /// Wakes the ticker when a tab may go quiet.
+    wake: Condvar,
+}
 
 struct Shared {
     tracker: Tracker,
@@ -309,15 +357,39 @@ struct Shared {
 impl Statuses {
     /// `send` gets each update, in order. It must not call back into this.
     pub fn new(send: impl FnMut(Update) + Send + 'static) -> Statuses {
-        let shared = Shared { tracker: Tracker::default(), send: Box::new(send) };
-        Statuses(Arc::new(Mutex::new(shared)))
+        let shared = Shared {
+            tracker: Tracker::default(),
+            send: Box::new(send),
+        };
+        Statuses(Arc::new(Inner {
+            shared: Mutex::new(shared),
+            wake: Condvar::new(),
+        }))
     }
 
-    /// Checks for programs gone quiet, for as long as the app runs.
+    /// Checks for programs gone quiet, for as long as the app runs. While no
+    /// tab can go quiet it sleeps, until a change wakes it.
     pub fn start_ticking(&self) {
         let statuses = self.clone();
         std::thread::spawn(move || {
             loop {
+                {
+                    let Ok(shared) = statuses.0.shared.lock() else {
+                        return;
+                    };
+                    // The condition is checked under the lock that every
+                    // change holds, so no wake-up falls between.
+                    let waited =
+                        statuses
+                            .0
+                            .wake
+                            .wait_timeout_while(shared, ASLEEP_AT_MOST, |shared| {
+                                !shared.tracker.can_go_quiet()
+                            });
+                    if waited.is_err() {
+                        return;
+                    }
+                }
                 std::thread::sleep(TICK);
                 statuses.change(|tracker| tracker.tick(Instant::now()));
             }
@@ -363,9 +435,14 @@ impl Statuses {
     }
 
     fn change<I: IntoIterator<Item = Update>>(&self, work: impl FnOnce(&mut Tracker) -> I) {
-        let Ok(mut shared) = self.0.lock() else { return };
+        let Ok(mut shared) = self.0.shared.lock() else {
+            return;
+        };
         for update in work(&mut shared.tracker) {
             (shared.send)(update);
+        }
+        if shared.tracker.can_go_quiet() {
+            self.0.wake.notify_one();
         }
     }
 }
@@ -394,7 +471,10 @@ mod tests {
         fn new() -> Case {
             let mut tracker = Tracker::default();
             tracker.open(Some(OTHER));
-            Case { tracker, start: Instant::now() }
+            Case {
+                tracker,
+                start: Instant::now(),
+            }
         }
 
         fn at(&self, millis: u64) -> Instant {
@@ -464,7 +544,10 @@ mod tests {
     }
 
     fn exit(code: u32, stopping: bool) -> Exit {
-        Exit { code, class: crate::state::classify_exit(stopping, code) }
+        Exit {
+            code,
+            class: crate::state::classify_exit(stopping, code),
+        }
     }
 
     // One test for each scenario in specs/agent-status.
@@ -494,7 +577,9 @@ mod tests {
         let mut case = Case::new();
         case.ready_claude();
         case.claude("UserPromptSubmit", None);
-        let update = case.claude("PermissionRequest", Some("Bash")).expect("an update");
+        let update = case
+            .claude("PermissionRequest", Some("Bash"))
+            .expect("an update");
         assert_eq!(update.status, Status::Waiting);
         assert!(update.marked);
         // The notification that follows seconds later changes nothing.
@@ -504,6 +589,56 @@ mod tests {
         assert_eq!(case.status(CLAUDE), Status::Running);
         case.claude("Stop", None);
         assert_eq!(case.status(CLAUDE), Status::Finished);
+    }
+
+    #[test]
+    fn only_a_running_tab_with_steady_output_can_go_quiet() {
+        let mut case = Case::new();
+        assert!(!case.tracker.can_go_quiet(), "no tabs");
+        let claude = case.ready_claude();
+        case.claude("UserPromptSubmit", None);
+        case.prints(CLAUDE, claude, 0, 3000);
+        assert!(
+            !case.tracker.can_go_quiet(),
+            "a running Claude Code tab has hooks"
+        );
+
+        let (codex, _) = case.tracker.start(CODEX, Agent::Codex);
+        assert!(!case.tracker.can_go_quiet(), "a Codex tab still starting");
+        case.prints(CODEX, codex, 0, 3000);
+        assert!(case.tracker.can_go_quiet(), "a running Codex tab");
+        case.codex_notice();
+        assert!(
+            !case.tracker.can_go_quiet(),
+            "Codex has said its turn is over"
+        );
+    }
+
+    /// The ticker sleeps with no tab that can go quiet, and a tab that then
+    /// goes Running and quiet still finishes on time.
+    #[test]
+    fn a_sleeping_ticker_wakes_for_a_tab_that_goes_quiet() {
+        let (sender, updates) = std::sync::mpsc::channel();
+        let statuses = Statuses::new(move |update| {
+            let _ = sender.send(update);
+        });
+        statuses.start_ticking();
+        // Asleep by now: nothing can go quiet.
+        std::thread::sleep(Duration::from_millis(300));
+
+        let run = statuses.start(CODEX, Agent::Codex);
+        statuses.output(CODEX, run);
+        let printed = Instant::now();
+        let mut finished = None;
+        while let Ok(update) = updates.recv_timeout(Duration::from_secs(10)) {
+            if update.status == Status::Finished {
+                finished = Some(printed.elapsed());
+                break;
+            }
+        }
+        let finished = finished.expect("finished once quiet");
+        assert!(finished >= QUIET, "finished after {finished:?}");
+        assert!(finished < QUIET + 2 * TICK, "finished after {finished:?}");
     }
 
     #[test]
@@ -543,7 +678,10 @@ mod tests {
         let mut case = Case::new();
         let (run, _) = case.tracker.start(CODEX, Agent::Codex);
         case.prints(CODEX, run, 0, 200);
-        let update = case.tracker.exit(CODEX, run, exit(1, false)).expect("an update");
+        let update = case
+            .tracker
+            .exit(CODEX, run, exit(1, false))
+            .expect("an update");
         assert_eq!(update.status, Status::Failed { code: 1 });
         // Nothing later changes it.
         assert!(case.prints(CODEX, run, 300, 3000).is_empty());
@@ -671,7 +809,10 @@ mod tests {
         // After the turn, a subagent still working changes nothing, while the
         // main agent taking up again does.
         case.claude("Stop", None);
-        assert_eq!(case.claude_from(Some("a2"), "PostToolUse", Some("Read")), None);
+        assert_eq!(
+            case.claude_from(Some("a2"), "PostToolUse", Some("Read")),
+            None
+        );
         case.claude("PostToolUse", Some("Read"));
         assert_eq!(case.status(CLAUDE), Status::Running);
     }
@@ -706,8 +847,14 @@ mod tests {
             agent_id: None,
         };
         // Compacting in the middle of a turn: still running, under a new id.
-        let update = case.tracker.hook(&event("SessionStart", "s2", "compact")).expect("new id");
-        assert_eq!((update.status, update.session_id.as_deref()), (Status::Running, Some("s2")));
+        let update = case
+            .tracker
+            .hook(&event("SessionStart", "s2", "compact"))
+            .expect("new id");
+        assert_eq!(
+            (update.status, update.session_id.as_deref()),
+            (Status::Running, Some("s2"))
+        );
         case.claude("Stop", None);
         // `/clear` leaves one session and starts the next.
         case.tracker.hook(&event("SessionStart", "s3", "clear"));
@@ -763,8 +910,9 @@ mod tests {
         statuses.start_ticking();
         statuses.output("t", run);
         let patience = Duration::from_secs(20);
-        let seen: Vec<Status> =
-            (0..3).map(|_| updates.recv_timeout(patience).expect("update").status).collect();
+        let seen: Vec<Status> = (0..3)
+            .map(|_| updates.recv_timeout(patience).expect("update").status)
+            .collect();
         assert_eq!(seen, [Status::Starting, Status::Running, Status::Finished]);
     }
 

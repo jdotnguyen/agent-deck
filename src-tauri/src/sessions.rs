@@ -31,7 +31,8 @@ struct Shared {
     saver: Option<state::Saver>,
     settings: Settings,
     hook: PathBuf,
-    claude_settings: PathBuf,
+    /// Holds the Claude settings files.
+    data_dir: PathBuf,
     homes: Option<AgentHomes>,
     /// Report progress on stderr, for the tests that run the built app.
     report: bool,
@@ -90,7 +91,10 @@ impl Sessions {
         let (state, load_error) = match state::state_file() {
             Some(file) => match state::load::<State>(&file) {
                 Ok(state) => (state, None),
-                Err(error) => (State::default(), Some(format!("{}: {error}", file.display()))),
+                Err(error) => (
+                    State::default(),
+                    Some(format!("{}: {error}", file.display())),
+                ),
             },
             None => (State::default(), Some("APPDATA is not set".to_owned())),
         };
@@ -120,7 +124,7 @@ impl Sessions {
             saver,
             settings,
             hook,
-            claude_settings: crate::hooks::claude_settings_file(&data_dir),
+            data_dir,
             homes: AgentHomes::of_user(),
             report,
         }))
@@ -139,7 +143,11 @@ impl Sessions {
         self.save(&inner);
         let starts: Vec<String> = plan.starts.into_iter().map(|start| start.tab).collect();
         if self.0.report {
-            eprintln!("test: loaded {} [{}]", inner.state.tabs.len(), starts.join(","));
+            eprintln!(
+                "test: loaded {} [{}]",
+                inner.state.tabs.len(),
+                starts.join(",")
+            );
         }
         Ok(Loaded {
             state: plan.state,
@@ -196,7 +204,12 @@ impl Sessions {
     /// The command line for a start of `page_tab`'s session: the conversation
     /// `resume` if given, else the tab's saved one if the agent still has it,
     /// or a new one when `fresh`.
-    fn prepare(&self, page_tab: Tab, fresh: bool, resume: Option<String>) -> Result<(Tab, Started), String> {
+    fn prepare(
+        &self,
+        page_tab: Tab,
+        fresh: bool,
+        resume: Option<String>,
+    ) -> Result<(Tab, Started), String> {
         let mut tab = page_tab;
         if let Some(kept) = self.lock().state.tabs.iter().find(|kept| kept.id == tab.id) {
             tab.session_id = kept.session_id.clone();
@@ -204,15 +217,22 @@ impl Sessions {
         let session = match (fresh, resume, &tab.session_id) {
             (true, _, _) => SessionStart::Fresh,
             (false, Some(id), _) => SessionStart::Resume(id),
-            (false, None, Some(id)) if self.can_resume(&tab, id) => SessionStart::Resume(id.clone()),
+            (false, None, Some(id)) if self.can_resume(&tab, id) => {
+                SessionStart::Resume(id.clone())
+            }
             (false, None, _) => SessionStart::Fresh,
         };
+        // Read at each start, so a project that gains or drops three.js changes
+        // with its tab's next start.
+        let three = agents::uses_three(&tab.folder);
+        let claude_settings = crate::hooks::claude_settings_file(&self.0.data_dir, three);
         let context = LaunchContext {
             flags: &self.0.settings.flags,
             hook: &self.0.hook,
-            claude_settings: &self.0.claude_settings,
+            claude_settings: &claude_settings,
         };
-        let mut started = agents::launch(&tab, &session, &context).map_err(|error| error.to_string())?;
+        let mut started =
+            agents::launch(&tab, &session, &context).map_err(|error| error.to_string())?;
         if let Some(program) = self.0.settings.programs.of(tab.agent) {
             started.launch.program = program.to_owned();
         }
@@ -225,7 +245,14 @@ impl Sessions {
         let mut inner = self.lock();
         inner.next_start += 1;
         let number = inner.next_start;
-        inner.starts.insert(tab.id.clone(), StartRecord { number, at: now_millis(), exited: false });
+        inner.starts.insert(
+            tab.id.clone(),
+            StartRecord {
+                number,
+                at: now_millis(),
+                exited: false,
+            },
+        );
         tab.session_id = session_id;
         tab.record_start(None);
         match inner.state.tab_mut(&tab.id) {
@@ -240,7 +267,11 @@ impl Sessions {
     /// The program of start `number` is running as `process`.
     fn running(&self, tab: &str, number: u64, process: Option<ProcessIdentity>) {
         let mut inner = self.lock();
-        if !inner.starts.get(tab).is_some_and(|start| start.number == number && !start.exited) {
+        if !inner
+            .starts
+            .get(tab)
+            .is_some_and(|start| start.number == number && !start.exited)
+        {
             return;
         }
         if let Some(kept) = inner.state.tab_mut(tab) {
@@ -274,7 +305,9 @@ impl Sessions {
     /// The agent reported the conversation it is in now.
     pub fn reported(&self, tab: &str, session_id: &str) {
         let mut inner = self.lock();
-        let Some(kept) = inner.state.tab_mut(tab) else { return };
+        let Some(kept) = inner.state.tab_mut(tab) else {
+            return;
+        };
         if kept.session_id.as_deref() == Some(session_id) {
             return;
         }
@@ -303,7 +336,9 @@ impl Sessions {
         let Some(homes) = &self.0.homes else { return };
         let (agent, folder, started, claimed) = {
             let inner = self.lock();
-            let Some(tab) = inner.state.tabs.iter().find(|tab| tab.id == id) else { return };
+            let Some(tab) = inner.state.tabs.iter().find(|tab| tab.id == id) else {
+                return;
+            };
             if tab.session_id.is_some() {
                 return;
             }
@@ -330,7 +365,11 @@ impl Sessions {
         };
         let Some(found) = found else { return };
         let mut inner = self.lock();
-        if let Some(tab) = inner.state.tab_mut(id).filter(|tab| tab.session_id.is_none()) {
+        if let Some(tab) = inner
+            .state
+            .tab_mut(id)
+            .filter(|tab| tab.session_id.is_none())
+        {
             tab.session_id = Some(found);
             self.save(&inner);
         }
@@ -339,8 +378,32 @@ impl Sessions {
     /// Reads live model/context telemetry for `id` from its local transcript.
     pub fn read_telemetry(&self, id: &str) -> Option<crate::telemetry::TabTelemetry> {
         let homes = self.0.homes.as_ref()?;
-        let tab = self.lock().state.tabs.iter().find(|tab| tab.id == id)?.clone();
+        let tab = self
+            .lock()
+            .state
+            .tabs
+            .iter()
+            .find(|tab| tab.id == id)?
+            .clone();
         crate::telemetry::read_for_tab(homes, &tab)
+    }
+
+    /// Where `id`'s telemetry is read from, for the telemetry worker.
+    pub fn telemetry_reading(&self, id: &str) -> Option<crate::telemetry_worker::Reading> {
+        let homes = self.0.homes.as_ref()?;
+        let tab = self
+            .lock()
+            .state
+            .tabs
+            .iter()
+            .find(|tab| tab.id == id)?
+            .clone();
+        let file = crate::telemetry::transcript_file(homes, &tab)?;
+        let read = {
+            let file = file.clone();
+            Box::new(move || crate::telemetry::read_file(&tab, &file))
+        };
+        Some(crate::telemetry_worker::Reading { file, read })
     }
 
     /// The app is closing. The state is written as it stands, every running
@@ -371,14 +434,19 @@ impl Sessions {
 
     fn lock(&self) -> MutexGuard<'_, Inner> {
         // A panic while holding it leaves plain data, still usable.
-        self.0.inner.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+        self.0
+            .inner
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 }
 
 fn now_millis() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map_or(0, |since| u64::try_from(since.as_millis()).unwrap_or(u64::MAX))
+        .map_or(0, |since| {
+            u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
+        })
 }
 
 // ---------------------------------------------------------------- app commands
@@ -431,8 +499,11 @@ pub fn session_start(
     let number = sessions.begin(tab, started.session_id.clone());
     let run = statuses.start(&id, agent);
     let (output_status, output_tab) = (statuses.inner().clone(), id.clone());
-    let (exit_status, exit_sessions, exit_tab) =
-        (statuses.inner().clone(), sessions.inner().clone(), id.clone());
+    let (exit_status, exit_sessions, exit_tab) = (
+        statuses.inner().clone(),
+        sessions.inner().clone(),
+        id.clone(),
+    );
     let process = terminals
         .start(
             &id,

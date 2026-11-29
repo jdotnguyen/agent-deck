@@ -63,7 +63,9 @@ struct Sandbox(PathBuf);
 
 impl Sandbox {
     fn new() -> Sandbox {
-        let unique = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).expect("clock");
+        let unique = SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .expect("clock");
         let dir = std::env::temp_dir().join(format!(
             "agent-deck-instance-{}-{}",
             std::process::id(),
@@ -165,7 +167,10 @@ fn windows_of(pid: u32) -> Vec<(String, bool)> {
         }
         1
     }
-    let mut search = Search { pid, found: Vec::new() };
+    let mut search = Search {
+        pid,
+        found: Vec::new(),
+    };
     // SAFETY: the callback only uses `data` during this call.
     unsafe { EnumWindows(Some(collect), (&raw mut search) as LPARAM) };
     search.found
@@ -178,16 +183,28 @@ fn assert_hidden(pid: u32, when: &str) {
         windows.iter().any(|(title, _)| title == "agent-deck"),
         "{when}: no app window among {windows:?}"
     );
-    assert!(windows.iter().all(|(_, seen)| !seen), "{when}: a window is shown: {windows:?}");
+    assert!(
+        windows.iter().all(|(_, seen)| !seen),
+        "{when}: a window is shown: {windows:?}"
+    );
 }
 
 /// A state file whose one tab records `program` as running.
 fn state_recording(program: &Child, image: &str) -> String {
-    let zero = FILETIME { dwLowDateTime: 0, dwHighDateTime: 0 };
+    let zero = FILETIME {
+        dwLowDateTime: 0,
+        dwHighDateTime: 0,
+    };
     let (mut created, mut exited, mut kernel, mut user) = (zero, zero, zero, zero);
     // SAFETY: the handle belongs to `program`; the out-pointers are live locals.
     let ok = unsafe {
-        GetProcessTimes(program.as_raw_handle(), &mut created, &mut exited, &mut kernel, &mut user)
+        GetProcessTimes(
+            program.as_raw_handle(),
+            &mut created,
+            &mut exited,
+            &mut kernel,
+            &mut user,
+        )
     };
     assert_ne!(ok, 0, "creation time");
     let created = (u64::from(created.dwHighDateTime) << 32) | u64::from(created.dwLowDateTime);
@@ -243,7 +260,9 @@ fn second_copy_exits_before_job_sweep_or_state() {
     let said: Vec<String> = second_lines.iter().collect();
     // "test: startup" is written just before the job and the sweep.
     assert!(
-        !said.iter().any(|line| line == "test: startup" || line == "test: ready"),
+        !said
+            .iter()
+            .any(|line| line == "test: startup" || line == "test: ready"),
         "the second copy went past the single-instance check: {said:?}"
     );
     read_until(&first_lines, "test: second launch");
@@ -251,12 +270,19 @@ fn second_copy_exits_before_job_sweep_or_state() {
     assert_hidden(first.0.id(), "after the second launch");
     assert!(ping.is_running(), "the second copy swept");
     assert_eq!(std::fs::read_to_string(&state_file).expect("state"), state);
-    assert_eq!(listing(&sandbox.data_dir()), before, "the second copy wrote");
+    assert_eq!(
+        listing(&sandbox.data_dir()),
+        before,
+        "the second copy wrote"
+    );
 
     // The control: once the first copy is gone, a new one does sweep that
     // record, so the second copy above had something to leave alone.
     first.end();
     let (_third, third_lines) = sandbox.start_app();
     read_until(&third_lines, "test: ready");
-    assert!(ping.wait(Duration::from_secs(5)).is_some(), "the record was never sweepable");
+    assert!(
+        ping.wait(Duration::from_secs(5)).is_some(),
+        "the record was never sweepable"
+    );
 }

@@ -263,11 +263,17 @@ pub fn restore_plan(saved: State, can_resume: impl Fn(&Tab, &str) -> bool) -> Re
         .iter()
         .chain(before.iter().rev())
         .find(|tab| tab.restore && !tab.sleeping)
-        .or_else(|| from.iter().chain(before.iter().rev()).find(|tab| tab.restore))
+        .or_else(|| {
+            from.iter()
+                .chain(before.iter().rev())
+                .find(|tab| tab.restore)
+        })
         .map(|tab| tab.id.clone());
 
-    let mut restored: Vec<&Tab> =
-        order.into_iter().filter(|tab| tab.restore && !tab.sleeping).collect();
+    let mut restored: Vec<&Tab> = order
+        .into_iter()
+        .filter(|tab| tab.restore && !tab.sleeping)
+        .collect();
     // Stable: moves the visible tab to the front and keeps the rest in order.
     restored.sort_by_key(|tab| Some(&tab.id) != active_tab.as_ref());
     let starts = restored
@@ -363,7 +369,10 @@ impl Default for Settings {
             programs: AgentPrograms::default(),
             low_quota: 90,
             clear_at: 75,
-            snippets: vec![Snippet { label: "/compact".into(), command: "/compact".into() }],
+            snippets: vec![Snippet {
+                label: "/compact".into(),
+                command: "/compact".into(),
+            }],
             scrollback: 5_000,
             font_size: 14,
         }
@@ -385,7 +394,9 @@ impl Default for AgentFlags {
 /// The settings as `settings.json` has them now, or the defaults if it cannot
 /// be read.
 pub fn saved_settings() -> Settings {
-    settings_file().and_then(|file| load::<Settings>(&file).ok()).unwrap_or_default()
+    settings_file()
+        .and_then(|file| load::<Settings>(&file).ok())
+        .unwrap_or_default()
 }
 
 /// Updates the UI-editable settings in `path` atomically, preserving fields
@@ -541,7 +552,10 @@ impl Saver {
     ) -> Saver {
         let (messages, inbox) = mpsc::channel();
         let thread = std::thread::spawn(move || run_saver(inbox, quiet, max_wait, write));
-        Saver { messages: Some(messages), thread: Some(thread) }
+        Saver {
+            messages: Some(messages),
+            thread: Some(thread),
+        }
     }
 
     /// Queues `value` to be written, replacing anything not yet written.
@@ -555,11 +569,16 @@ impl Saver {
     pub fn flush(&self) -> io::Result<()> {
         let (reply, result) = mpsc::channel();
         self.send(Message::Flush(reply));
-        result.recv().unwrap_or_else(|_| Err(io::Error::other("the save thread has stopped")))
+        result
+            .recv()
+            .unwrap_or_else(|_| Err(io::Error::other("the save thread has stopped")))
     }
 
     fn send(&self, message: Message) {
-        let sent = self.messages.as_ref().is_some_and(|sender| sender.send(message).is_ok());
+        let sent = self
+            .messages
+            .as_ref()
+            .is_some_and(|sender| sender.send(message).is_ok());
         if !sent {
             eprintln!("the save thread has stopped");
         }
@@ -584,7 +603,9 @@ fn run_saver(
     let mut pending: Option<Pending> = None;
     // Writes what is waiting. After a failure it stays, to be tried again.
     let mut write_pending = |pending: &mut Option<Pending>| -> io::Result<()> {
-        let Some(waiting) = pending.as_mut() else { return Ok(()) };
+        let Some(waiting) = pending.as_mut() else {
+            return Ok(());
+        };
         match write(&waiting.bytes) {
             Ok(()) => {
                 *pending = None;
@@ -600,7 +621,10 @@ fn run_saver(
     };
     loop {
         // Checked before receiving, so a stream of changes cannot put it off.
-        if pending.as_ref().is_some_and(|waiting| waiting.due <= Instant::now()) {
+        if pending
+            .as_ref()
+            .is_some_and(|waiting| waiting.due <= Instant::now())
+        {
             let _ = write_pending(&mut pending);
         }
         let message = match &pending {
@@ -612,8 +636,14 @@ fn run_saver(
         match message {
             Ok(Message::Save(bytes)) => {
                 let now = Instant::now();
-                let latest = pending.as_ref().map_or(now + max_wait, |waiting| waiting.latest);
-                pending = Some(Pending { bytes, due: latest.min(now + quiet), latest });
+                let latest = pending
+                    .as_ref()
+                    .map_or(now + max_wait, |waiting| waiting.latest);
+                pending = Some(Pending {
+                    bytes,
+                    due: latest.min(now + quiet),
+                    latest,
+                });
             }
             Ok(Message::Flush(reply)) => {
                 let _ = reply.send(write_pending(&mut pending));
@@ -683,7 +713,11 @@ mod tests {
             restore: true,
             sleeping: false,
             pinned: false,
-            process: Some(ProcessIdentity { pid: 4000, created: 1, image: "claude.exe".into() }),
+            process: Some(ProcessIdentity {
+                pid: 4000,
+                created: 1,
+                image: "claude.exe".into(),
+            }),
         }
     }
 
@@ -740,7 +774,11 @@ mod tests {
             // STATUS_CONTROL_C_EXIT.
             (false, 0xC000_013A, ExitClass::Failed),
         ] {
-            assert_eq!(classify_exit(stopping, code), class, "stopping {stopping}, code {code}");
+            assert_eq!(
+                classify_exit(stopping, code),
+                class,
+                "stopping {stopping}, code {code}"
+            );
         }
     }
 
@@ -926,8 +964,11 @@ mod tests {
             let expected = saved.clone();
             let plan = restore_plan(saved, |_, id| !case.no_conversation.contains(&id));
 
-            let starts: Vec<_> =
-                plan.starts.into_iter().map(|start| (start.tab, start.session)).collect();
+            let starts: Vec<_> = plan
+                .starts
+                .into_iter()
+                .map(|start| (start.tab, start.session))
+                .collect();
             assert_eq!(starts, case.starts, "{scenario}: starts");
             assert_eq!(ids(plan.state.rail_order()), case.rail, "{scenario}: rail");
             assert_eq!(plan.state.groups, expected.groups, "{scenario}: groups");
@@ -939,7 +980,10 @@ mod tests {
             // Same folder, model, effort, title and group as before.
             for tab in &plan.state.tabs {
                 let before = expected.tabs.iter().find(|before| before.id == tab.id);
-                let before = Tab { process: None, ..before.expect("saved tab").clone() };
+                let before = Tab {
+                    process: None,
+                    ..before.expect("saved tab").clone()
+                };
                 assert_eq!(tab, &before, "{scenario}: tab {}", tab.id);
             }
         }
@@ -954,7 +998,10 @@ mod tests {
                 exit(&mut saved, id, false, 0);
             }
             let plan = restore_plan(saved, |_, _| true);
-            assert_eq!(plan.starts.first().map(|start| &start.tab), plan.state.active_tab.as_ref());
+            assert_eq!(
+                plan.starts.first().map(|start| &start.tab),
+                plan.state.active_tab.as_ref()
+            );
             plan.state.active_tab
         };
 
@@ -974,7 +1021,10 @@ mod tests {
         shell.session_id = None;
         let plan = restore_plan(state(&["one"], vec![shell], "a"), |_, _| panic!("asked"));
         assert_eq!(plan.starts[0].session, SessionStart::Fresh);
-        assert_eq!(plan.state.tabs[0].command.as_deref(), Some("call npm run dev"));
+        assert_eq!(
+            plan.state.tabs[0].command.as_deref(),
+            Some("call npm run dev")
+        );
     }
 
     #[test]
@@ -988,7 +1038,11 @@ mod tests {
     fn the_page_rail_keeps_what_the_app_knows_about_each_tab() {
         let mut ended = tab("b", "one");
         ended.record_exit(ExitClass::EndedByUser);
-        let kept = state(&["one", "two"], vec![tab("a", "one"), ended, tab("c", "two")], "a");
+        let kept = state(
+            &["one", "two"],
+            vec![tab("a", "one"), ended, tab("c", "two")],
+            "a",
+        );
 
         // The page sends only its own fields: it renamed "a", moved it, closed
         // "c" and opened "d", whose session has not started yet.
@@ -1019,14 +1073,20 @@ mod tests {
         assert_eq!(a.process, kept.tabs[0].process);
         assert!(!b.restore, "ended by the user stays ended");
         assert_eq!(b.process, None);
-        assert_eq!((d.session_id.as_ref(), d.restore, d.process.as_ref()), (None, true, None));
+        assert_eq!(
+            (d.session_id.as_ref(), d.restore, d.process.as_ref()),
+            (None, true, None)
+        );
     }
 
     #[test]
     fn state_round_trips_through_its_file() {
         let dir = TempDir::new("state");
         let path = dir.0.join("nested").join("state.json");
-        assert_eq!(load::<State>(&path).expect("missing file"), State::default());
+        assert_eq!(
+            load::<State>(&path).expect("missing file"),
+            State::default()
+        );
 
         let mut ended = tab("b", "one");
         ended.agent = Agent::Antigravity;
@@ -1048,7 +1108,10 @@ mod tests {
 
         // The boot sweep reads the process records from the same file.
         let text = std::fs::read_to_string(&path).expect("text");
-        assert_eq!(procs::records_in_state(&text), vec![saved.tabs[0].process.clone().unwrap()]);
+        assert_eq!(
+            procs::records_in_state(&text),
+            vec![saved.tabs[0].process.clone().unwrap()]
+        );
     }
 
     #[test]
@@ -1059,7 +1122,10 @@ mod tests {
         assert_eq!(defaults.low_quota, 90);
         assert_eq!(defaults.scrollback, 5_000);
         assert!(defaults.root.ends_with(r"Documents\Git\graphql-react"));
-        assert_eq!(defaults.actions_file, defaults.root.join("ai-launcher.actions.json"));
+        assert_eq!(
+            defaults.actions_file,
+            defaults.root.join("ai-launcher.actions.json")
+        );
         assert_eq!(defaults.flags.claude, ["--permission-mode", "auto"]);
         assert_eq!(defaults.flags.codex, ["--approve-for-me"]);
         assert_eq!(
@@ -1071,7 +1137,10 @@ mod tests {
         let partial = load::<Settings>(&path).expect("read");
         let expected = Settings {
             scrollback: 100,
-            flags: AgentFlags { codex: Vec::new(), ..AgentFlags::default() },
+            flags: AgentFlags {
+                codex: Vec::new(),
+                ..AgentFlags::default()
+            },
             ..defaults
         };
         assert_eq!(partial, expected);
@@ -1096,7 +1165,11 @@ mod tests {
         };
         let usage = SavedUsage::from([(
             Agent::Antigravity,
-            AgentUsage { fetched: 1_789_999_000, limits: vec![limit], extra: vec!["Plan".into()] },
+            AgentUsage {
+                fetched: 1_789_999_000,
+                limits: vec![limit],
+                extra: vec!["Plan".into()],
+            },
         )]);
 
         let saver = Saver::new(path.clone());
@@ -1189,8 +1262,14 @@ mod tests {
             saver.save(&n).expect("queue");
         }
         assert_eq!(writes.recv_timeout(PATIENCE).expect("a write"), "49");
-        assert!(start.elapsed() >= Duration::from_millis(100), "written without waiting");
-        assert!(writes.recv_timeout(Duration::from_millis(300)).is_err(), "written twice");
+        assert!(
+            start.elapsed() >= Duration::from_millis(100),
+            "written without waiting"
+        );
+        assert!(
+            writes.recv_timeout(Duration::from_millis(300)).is_err(),
+            "written twice"
+        );
     }
 
     #[test]
@@ -1270,7 +1349,10 @@ mod tests {
         let encoded = serde_json::to_string(&saved).expect("serialize");
         let decoded: State = serde_json::from_str(&encoded).expect("deserialize");
         assert_eq!(decoded.groups[0].default_agent, Some(Agent::Codex));
-        assert_eq!(decoded.groups[0].default_model.as_deref(), Some("gpt-large"));
+        assert_eq!(
+            decoded.groups[0].default_model.as_deref(),
+            Some("gpt-large")
+        );
         assert_eq!(decoded.groups[0].default_effort.as_deref(), Some("high"));
 
         let plan = restore_plan(decoded, |_, _| true);
@@ -1297,8 +1379,14 @@ mod tests {
             150,
             5,
             vec![
-                Snippet { label: " /plan ".into(), command: " /plan ".into() },
-                Snippet { label: "   ".into(), command: "/empty".into() },
+                Snippet {
+                    label: " /plan ".into(),
+                    command: " /plan ".into(),
+                },
+                Snippet {
+                    label: "   ".into(),
+                    command: "/empty".into(),
+                },
             ],
         )
         .unwrap();
@@ -1309,7 +1397,13 @@ mod tests {
         assert_eq!(updated.font_size, 28);
         assert_eq!(updated.low_quota, 100);
         assert_eq!(updated.clear_at, 10);
-        assert_eq!(updated.snippets, vec![Snippet { label: "/plan".into(), command: "/plan".into() }]);
+        assert_eq!(
+            updated.snippets,
+            vec![Snippet {
+                label: "/plan".into(),
+                command: "/plan".into()
+            }]
+        );
 
         let reloaded = load::<Settings>(&file).unwrap();
         assert_eq!(reloaded, updated);

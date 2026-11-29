@@ -45,7 +45,7 @@ The hidden test (`npm run test:restore`) covers this with stand-in agents. These
 The page's tests run in headless Edge with a stand-in backend and a software WebGL.
 
 - Drag a tab within its group and into another, and a group above another, by hand.
-- Drop a file from Explorer onto the window. Nothing happens, and the app stays.
+- Drop a file from Explorer onto a terminal: its path is typed in, in quotes if it has a space, and nothing is sent. Drop several files: their paths are typed in, one space apart. Drop a screenshot into a Claude Code tab: Claude Code picks it up as an image. Drop a file onto the rail: nothing happens, and the app stays.
 - Ctrl+Tab, Ctrl+Shift+Tab, Ctrl+Shift+T and Ctrl+Shift+W reach the app, with the focus in a terminal and in the rail.
 - In a tab, Ctrl+V and Ctrl+Shift+V paste, and Ctrl+C copies a selection and interrupts without one.
 - Text is drawn crisply on the real GPU, also after switching tabs many times and at the display's scaling.

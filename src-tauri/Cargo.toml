@@ -26,6 +26,9 @@ uuid = { version = "1.29.3", features = ["v4"] }
 tauri-plugin-dialog = "2"
 
 [target.'cfg(windows)'.dependencies]
+# The versions Tauri's WebView2 uses, to read dropped files' paths (`dropped.rs`).
+webview2-com = "0.39"
+windows-core = "0.62"
 windows-sys = { version = "0.61", features = [
   "Win32_Foundation",
   "Win32_Security",
