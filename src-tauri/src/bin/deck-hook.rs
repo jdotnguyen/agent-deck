@@ -28,8 +28,12 @@ const ERROR_PIPE_BUSY: i32 = 231;
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let tab = std::env::var("AGENT_DECK_TAB").ok();
-    let Some(line) = event_line(&args, tab.as_deref(), std::io::stdin().lock()) else { return };
-    let Some(pipe) = std::env::var_os("AGENT_DECK_PIPE") else { return };
+    let Some(line) = event_line(&args, tab.as_deref(), std::io::stdin().lock()) else {
+        return;
+    };
+    let Some(pipe) = std::env::var_os("AGENT_DECK_PIPE") else {
+        return;
+    };
     for _ in 0..OPEN_ATTEMPTS {
         // A pipe client opens for writing only; the server reads the line.
         match std::fs::OpenOptions::new().write(true).open(&pipe) {
@@ -131,7 +135,8 @@ mod tests {
 
     #[test]
     fn a_codex_notice_becomes_one_line() {
-        let notice = r#"{"type":"agent-turn-complete","thread-id":"01a2","turn-id":"7","cwd":"C:\\x"}"#;
+        let notice =
+            r#"{"type":"agent-turn-complete","thread-id":"01a2","turn-id":"7","cwd":"C:\\x"}"#;
         let line = codex(&["codex", "tab-7", notice]).expect("a line");
         assert!(line.ends_with('\n'));
         let event: serde_json::Value = serde_json::from_str(&line).expect("json");
